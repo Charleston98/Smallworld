@@ -1,0 +1,372 @@
+/* Small Realms – rules engine.
+ * A simplified, Smallworld-style conquest game. Pure data + functions so the
+ * host (or a local hot-seat game) can run it and every client just renders the
+ * resulting state. Works in browsers (window.SW) and Node (module.exports). */
+(function (root) {
+  'use strict';
+
+  const TERRAIN = {
+    farmland: { label: 'Farmland', color: '#d8c56a', icon: '🌾' },
+    forest:   { label: 'Forest',   color: '#6fae62', icon: '🌲' },
+    hill:     { label: 'Hills',    color: '#c28b55', icon: '⛰️' },
+    mountain: { label: 'Mountain', color: '#9a9aa6', icon: '🏔️' },
+    swamp:    { label: 'Swamp',    color: '#7d8f6c', icon: '🪷' },
+    water:    { label: 'Water',    color: '#5b9bd5', icon: '🌊' },
+  };
+
+  const RACES = [
+    { id: 'humans',    name: 'Humans',    icon: '🧑', tokens: 5, desc: '+1 coin per Farmland you hold.' },
+    { id: 'dwarves',   name: 'Dwarves',   icon: '🧔', tokens: 4, desc: '+1 coin per Mountain you hold.' },
+    { id: 'elves',     name: 'Elves',     icon: '🧝', tokens: 6, desc: 'When you lose a region you get ALL its tokens back.' },
+    { id: 'orcs',      name: 'Orcs',      icon: '👹', tokens: 5, desc: '+1 coin per occupied region conquered this turn.' },
+    { id: 'giants',    name: 'Giants',    icon: '🗿', tokens: 6, desc: 'Regions next to one of your Mountains cost 1 less.' },
+    { id: 'halflings', name: 'Halflings', icon: '🧑‍🌾', tokens: 6, desc: 'May start conquering anywhere, not just a border.' },
+    { id: 'trolls',    name: 'Trolls',    icon: '🧌', tokens: 5, desc: 'Each of your regions has +1 defence.' },
+    { id: 'skeletons', name: 'Skeletons', icon: '💀', tokens: 6, desc: '+1 token to redeploy per 2 occupied regions conquered.' },
+    { id: 'ratmen',    name: 'Ratmen',    icon: '🐀', tokens: 8, desc: 'Just very, very many tokens.' },
+    { id: 'tritons',   name: 'Tritons',   icon: '🧜', tokens: 6, desc: 'Regions next to water cost 1 less.' },
+    { id: 'wizards',   name: 'Wizards',   icon: '🧙', tokens: 5, desc: '+1 coin per Magic ✨ region you hold.' },
+    { id: 'ghouls',    name: 'Ghouls',    icon: '🧟', tokens: 5, desc: 'In decline, keeps ALL its tokens on the map.' },
+  ];
+
+  const POWERS = [
+    { id: 'alchemist', name: 'Alchemist', icon: '⚗️', tokens: 4, desc: '+2 coins at the end of every turn.' },
+    { id: 'berserk',   name: 'Berserk',   icon: '😡', tokens: 4, desc: 'May roll the reinforcement die before ANY conquest.' },
+    { id: 'commando',  name: 'Commando',  icon: '🥷', tokens: 4, desc: 'Every conquest costs 1 less.' },
+    { id: 'flying',    name: 'Flying',    icon: '🪽', tokens: 5, desc: 'May conquer any region, adjacent or not.' },
+    { id: 'forest',    name: 'Forest',    icon: '🌳', tokens: 4, desc: '+1 coin per Forest you hold.' },
+    { id: 'hill',      name: 'Hill',      icon: '🏕️', tokens: 4, desc: '+1 coin per Hill you hold.' },
+    { id: 'swamp',     name: 'Swamp',     icon: '🐸', tokens: 4, desc: '+1 coin per Swamp you hold.' },
+    { id: 'merchant',  name: 'Merchant',  icon: '💰', tokens: 2, desc: '+1 coin per region you hold.' },
+    { id: 'mounted',   name: 'Mounted',   icon: '🐎', tokens: 5, desc: 'Hill and Farmland regions cost 1 less.' },
+    { id: 'pillaging', name: 'Pillaging', icon: '🔥', tokens: 5, desc: '+1 coin per occupied region conquered this turn.' },
+    { id: 'seafaring', name: 'Seafaring', icon: '⛵', tokens: 5, desc: 'May conquer Water; others can never attack your water.' },
+    { id: 'stout',     name: 'Stout',     icon: '🛡️', tokens: 4, desc: 'May go into decline after redeploying (still scoring).' },
+    { id: 'wealthy',   name: 'Wealthy',   icon: '👑', tokens: 4, desc: 'One-time +7 coins at the end of your first turn.' },
+  ];
+
+  const PLAYER_COLORS = ['#e4572e', '#2e86ab', '#3fa34d', '#9b5de5', '#f2a900'];
+  const START_COINS = 5;
+  const DIE = [0, 0, 0, 1, 2, 3];
+  const COMBO_SLOTS = 6;
+  const SIZES = { 2: [5, 4], 3: [6, 4], 4: [7, 4], 5: [8, 4] };
+  const ROUNDS = { 2: 10, 3: 9, 4: 8, 5: 7 };
+
+  const race = (id) => RACES.find((r) => r.id === id);
+  const power = (id) => POWERS.find((p) => p.id === id);
+  const rnd = (n) => Math.floor(Math.random() * n);
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  /* ---------------------------------------------------------------- map */
+  function neighborsOf(col, row, w, h) {
+    const odd = row & 1;
+    const d = odd
+      ? [[1, 0], [-1, 0], [1, -1], [0, -1], [1, 1], [0, 1]]
+      : [[1, 0], [-1, 0], [0, -1], [-1, -1], [0, 1], [-1, 1]];
+    const out = [];
+    for (const [dc, dr] of d) {
+      const c = col + dc, r = row + dr;
+      if (c >= 0 && c < w && r >= 0 && r < h) out.push(r * w + c);
+    }
+    return out;
+  }
+
+  function genMap(n) {
+    const [w, h] = SIZES[n];
+    const total = w * h;
+    const nWater = Math.round(total * 0.12);
+    const nMount = Math.round(total * 0.14);
+    const pool = [];
+    for (let i = 0; i < nWater; i++) pool.push('water');
+    for (let i = 0; i < nMount; i++) pool.push('mountain');
+    const basic = ['farmland', 'forest', 'hill', 'swamp'];
+    for (let i = 0; pool.length < total; i++) pool.push(basic[i % 4]);
+    shuffle(pool);
+    const regions = pool.map((terrain, id) => {
+      const col = id % w, row = Math.floor(id / w);
+      return {
+        id, col, row, terrain,
+        magic: false, tribe: 0,
+        owner: null, tokens: 0, declined: false,
+        nbrs: neighborsOf(col, row, w, h),
+        border: col === 0 || row === 0 || col === w - 1 || row === h - 1,
+      };
+    });
+    for (const r of regions) {
+      if (r.terrain === 'water') continue;
+      if (Math.random() < 0.12) r.magic = true;
+      if (Math.random() < 0.28) r.tribe = 1;
+    }
+    return { w, h, regions };
+  }
+
+  /* -------------------------------------------------------------- combos */
+  function drawCombo(s) {
+    const usedR = new Set(), usedP = new Set();
+    const note = (c) => { usedR.add(c.race); usedP.add(c.power); };
+    s.combos.forEach(note);
+    s.players.forEach((p) => { if (p.active) note(p.active); if (p.declined) note(p.declined); });
+    let rs = RACES.filter((r) => !usedR.has(r.id));
+    let ps = POWERS.filter((p) => !usedP.has(p.id));
+    if (!rs.length) rs = RACES;
+    if (!ps.length) ps = POWERS;
+    return { race: rs[rnd(rs.length)].id, power: ps[rnd(ps.length)].id, coins: 0 };
+  }
+
+  const comboTokens = (c) => race(c.race).tokens + power(c.power).tokens;
+
+  /* ---------------------------------------------------------- new game */
+  function newGame(names) {
+    const n = names.length;
+    if (n < 2 || n > 5) throw new Error('Need 2-5 players');
+    const map = genMap(n);
+    const s = {
+      v: 1, phase: 'play', w: map.w, h: map.h, regions: map.regions,
+      players: names.map((name, i) => ({
+        name, color: PLAYER_COLORS[i], coins: START_COINS, hand: 0, active: null, declined: null,
+      })),
+      combos: [], cur: 0, round: 1, maxRounds: ROUNDS[n], step: 'pick',
+      stats: { occupied: 0, conquests: 0 }, lastRoll: null, log: [], winners: null,
+    };
+    for (let i = 0; i < COMBO_SLOTS; i++) s.combos.push(drawCombo(s));
+    log(s, `Game on! ${n} players, ${s.maxRounds} rounds. ${s.players[0].name} goes first.`);
+    return s;
+  }
+
+  function log(s, msg) { s.log.push(msg); if (s.log.length > 80) s.log.shift(); }
+
+  /* --------------------------------------------------------- queries */
+  const activeRegions = (s, pi) => s.regions.filter((r) => r.owner === pi && !r.declined);
+  const heldRegions = (s, pi) => s.regions.filter((r) => r.owner === pi);
+  const hasRace = (s, pi, id) => { const a = s.players[pi].active; return !!a && a.race === id; };
+  const hasPower = (s, pi, id) => { const a = s.players[pi].active; return !!a && a.power === id; };
+
+  /** Can player `pi` conquer region `rid` right now? → {ok, cost, reason} */
+  function conquerInfo(s, pi, rid) {
+    const r = s.regions[rid];
+    const p = s.players[pi];
+    if (!r) return { ok: false, reason: 'No such region.' };
+    if (!p.active) return { ok: false, reason: 'No active race.' };
+    if (r.owner === pi) return { ok: false, reason: 'You already hold this region.' };
+    if (r.terrain === 'water') {
+      if (!hasPower(s, pi, 'seafaring')) return { ok: false, reason: 'Only Seafaring can conquer water.' };
+      if (r.owner !== null) return { ok: false, reason: 'Occupied water cannot be attacked.' };
+    }
+    const mine = activeRegions(s, pi);
+    if (!hasPower(s, pi, 'flying')) {
+      if (mine.length === 0) {
+        if (!r.border && !hasRace(s, pi, 'halflings')) return { ok: false, reason: 'First conquest must be on the map edge.' };
+      } else if (!r.nbrs.some((n) => s.regions[n].owner === pi && !s.regions[n].declined)) {
+        return { ok: false, reason: 'Must be next to a region you hold.' };
+      }
+    }
+    let cost = 2 + r.tribe + (r.terrain === 'mountain' ? 1 : 0);
+    if (r.owner !== null) {
+      cost += r.tokens;
+      if (!r.declined && hasRace(s, r.owner, 'trolls')) cost += 1;
+    }
+    let disc = 0;
+    if (hasPower(s, pi, 'commando')) disc++;
+    if (hasRace(s, pi, 'giants') && r.nbrs.some((n) => s.regions[n].owner === pi && !s.regions[n].declined && s.regions[n].terrain === 'mountain')) disc++;
+    if (hasRace(s, pi, 'tritons') && r.nbrs.some((n) => s.regions[n].terrain === 'water')) disc++;
+    if (hasPower(s, pi, 'mounted') && (r.terrain === 'hill' || r.terrain === 'farmland')) disc++;
+    cost = Math.max(1, cost - disc);
+    return { ok: true, cost };
+  }
+
+  /** What the die could do: can this player roll for region (given hand)? */
+  function canRoll(s, pi, cost) {
+    const p = s.players[pi];
+    if (p.hand < 1) return false;
+    return hasPower(s, pi, 'berserk') || p.hand < cost;
+  }
+
+  /* ----------------------------------------------------------- scoring */
+  function scoreTurn(s, pi) {
+    const p = s.players[pi];
+    const held = heldRegions(s, pi);
+    const act = activeRegions(s, pi);
+    let gain = held.length;
+    const parts = [`${held.length} region${held.length === 1 ? '' : 's'}`];
+    const add = (n, why) => { if (n > 0) { gain += n; parts.push(`${n} ${why}`); } };
+    if (p.active) {
+      const count = (t) => act.filter((r) => r.terrain === t).length;
+      const R = p.active.race, P = p.active.power;
+      if (R === 'humans') add(count('farmland'), 'Humans');
+      if (R === 'dwarves') add(count('mountain'), 'Dwarves');
+      if (R === 'wizards') add(act.filter((r) => r.magic).length, 'Wizards');
+      if (R === 'orcs') add(s.stats.occupied, 'Orcs');
+      if (P === 'forest') add(count('forest'), 'Forest');
+      if (P === 'hill') add(count('hill'), 'Hill');
+      if (P === 'swamp') add(count('swamp'), 'Swamp');
+      if (P === 'merchant') add(act.length, 'Merchant');
+      if (P === 'pillaging') add(s.stats.occupied, 'Pillaging');
+      if (P === 'alchemist') add(2, 'Alchemist');
+      if (P === 'wealthy' && p.active.fresh) { add(7, 'Wealthy'); }
+      p.active.fresh = false;
+    }
+    p.coins += gain;
+    log(s, `${p.name} scores +${gain} (${parts.join(', ')}) → ${p.coins}`);
+  }
+
+  /* --------------------------------------------------------- turn flow */
+  function startTurn(s) {
+    const p = s.players[s.cur];
+    s.step = p.active ? 'choose' : 'pick';
+    s.stats = { occupied: 0, conquests: 0 };
+    s.lastRoll = null;
+  }
+
+  function endTurn(s) {
+    scoreTurn(s, s.cur);
+    s.cur++;
+    if (s.cur >= s.players.length) { s.cur = 0; s.round++; }
+    if (s.round > s.maxRounds) {
+      s.phase = 'over';
+      s.step = 'over';
+      const best = Math.max(...s.players.map((p) => p.coins));
+      s.winners = s.players.map((p, i) => (p.coins === best ? i : -1)).filter((i) => i >= 0);
+      log(s, `Game over! ${s.winners.map((i) => s.players[i].name).join(' & ')} win${s.winners.length > 1 ? '' : 's'} with ${best} coins.`);
+      return;
+    }
+    startTurn(s);
+    log(s, `— ${s.players[s.cur].name}'s turn (round ${s.round}/${s.maxRounds})`);
+  }
+
+  function gather(s, pi) {
+    const p = s.players[pi];
+    for (const r of activeRegions(s, pi)) { p.hand += r.tokens - 1; r.tokens = 1; }
+    if (hasRace(s, pi, 'skeletons')) {
+      const extra = Math.floor(s.stats.occupied / 2);
+      if (extra) { p.hand += extra; log(s, `${p.name}'s Skeletons raise ${extra} extra token${extra > 1 ? 's' : ''}.`); }
+    }
+    s.step = 'redeploy';
+  }
+
+  function decline(s, pi) {
+    const p = s.players[pi];
+    for (const r of s.regions) {
+      if (r.owner === pi && r.declined) { r.owner = null; r.tokens = 0; r.declined = false; }
+    }
+    const keepAll = hasRace(s, pi, 'ghouls');
+    for (const r of activeRegions(s, pi)) { r.declined = true; if (!keepAll) r.tokens = 1; }
+    p.declined = { race: p.active.race, power: p.active.power };
+    log(s, `${p.name} sends the ${race(p.active.race).name} into decline.`);
+    p.active = null;
+    p.hand = 0;
+  }
+
+  /* ---------------------------------------------------- action handling */
+  const fail = (error) => ({ ok: false, error });
+  const OK = { ok: true };
+
+  /** Apply one player action. Mutates `s`. Returns {ok} or {ok:false,error}. */
+  function apply(s, pi, a) {
+    if (s.phase !== 'play') return fail('The game is over.');
+    if (pi !== s.cur) return fail("It's not your turn.");
+    const p = s.players[pi];
+
+    switch (a.type) {
+      case 'pick': {
+        if (s.step !== 'pick') return fail('Not picking now.');
+        const i = a.index | 0;
+        const c = s.combos[i];
+        if (!c) return fail('No such combo.');
+        if (p.coins < i) return fail(`You need ${i} coins to take that one.`);
+        for (let j = 0; j < i; j++) s.combos[j].coins++;
+        p.coins += c.coins - i;
+        s.combos.splice(i, 1);
+        s.combos.push(drawCombo(s));
+        p.active = { race: c.race, power: c.power, fresh: true };
+        p.hand = comboTokens(c);
+        s.step = 'conquer';
+        log(s, `${p.name} takes ${race(c.race).name} ${power(c.power).name} (${p.hand} tokens)${i ? ` paying ${i}` : ''}${c.coins ? `, collecting ${c.coins}` : ''}.`);
+        return OK;
+      }
+      case 'startConquest':
+        if (s.step !== 'choose') return fail('Not now.');
+        s.step = 'conquer';
+        return OK;
+      case 'decline':
+        if (s.step === 'choose' || (s.step === 'redeploy' && hasPower(s, pi, 'stout'))) {
+          decline(s, pi);
+          endTurn(s);
+          return OK;
+        }
+        return fail('You cannot decline now.');
+      case 'conquer': {
+        if (s.step !== 'conquer') return fail('Not conquering now.');
+        const info = conquerInfo(s, pi, a.region | 0);
+        if (!info.ok) return fail(info.reason);
+        const r = s.regions[a.region | 0];
+        let need = info.cost;
+        s.lastRoll = null;
+        if (a.roll) {
+          if (!canRoll(s, pi, info.cost)) return fail('You cannot use the die here.');
+          const roll = DIE[rnd(DIE.length)];
+          need = Math.max(1, info.cost - roll);
+          const ok = need <= p.hand;
+          s.lastRoll = { player: pi, roll, ok, region: r.id, need };
+          log(s, `${p.name} rolls the reinforcement die: ${roll}${ok ? '' : ' — not enough!'}`);
+          if (!ok) { gather(s, pi); return OK; }
+        } else if (p.hand < need) {
+          return fail(`Need ${need} tokens, you have ${p.hand}.`);
+        }
+        const prev = r.owner;
+        const occupied = prev !== null || r.tribe > 0;
+        if (prev !== null) {
+          const o = s.players[prev];
+          if (!r.declined) {
+            const back = hasRace(s, prev, 'elves') ? r.tokens : r.tokens - 1;
+            o.hand += back;
+            log(s, `${p.name} conquers ${o.name}'s region (${r.tokens} token${r.tokens > 1 ? 's' : ''}; ${o.name} recovers ${back}).`);
+          } else {
+            log(s, `${p.name} wipes out ${o.name}'s declined tokens.`);
+          }
+        } else if (r.tribe) {
+          log(s, `${p.name} conquers a Lost Tribe on ${TERRAIN[r.terrain].label}.`);
+        }
+        p.hand -= need;
+        r.owner = pi; r.declined = false; r.tokens = need; r.tribe = 0;
+        s.stats.conquests++;
+        if (occupied) s.stats.occupied++;
+        return OK;
+      }
+      case 'doneConquest':
+        if (s.step !== 'conquer') return fail('Not conquering now.');
+        gather(s, pi);
+        return OK;
+      case 'place': {
+        if (s.step !== 'redeploy') return fail('Not redeploying now.');
+        const r = s.regions[a.region | 0];
+        if (!r || r.owner !== pi || r.declined) return fail('Pick one of your active regions.');
+        const n = Math.min(Math.max(a.count | 0, 1), p.hand);
+        if (n < 1) return fail('No tokens left in hand.');
+        r.tokens += n; p.hand -= n;
+        return OK;
+      }
+      case 'pickup': { // take one token back (keeps at least 1 in the region)
+        if (s.step !== 'redeploy') return fail('Not redeploying now.');
+        const r = s.regions[a.region | 0];
+        if (!r || r.owner !== pi || r.declined || r.tokens < 2) return fail('Nothing to pick up.');
+        r.tokens--; p.hand++;
+        return OK;
+      }
+      case 'endTurn':
+        if (s.step !== 'redeploy') return fail('Finish conquering first.');
+        if (p.hand > 0 && activeRegions(s, pi).length > 0) return fail('Place all your tokens first.');
+        endTurn(s);
+        return OK;
+      default:
+        return fail('Unknown action.');
+    }
+  }
+
+  const api = {
+    TERRAIN, RACES, POWERS, PLAYER_COLORS, COMBO_SLOTS, SIZES, ROUNDS,
+    race, power, newGame, apply, conquerInfo, canRoll, comboTokens, activeRegions, heldRegions,
+    hasRace, hasPower, startTurn,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.SW = api;
+})(typeof window !== 'undefined' ? window : globalThis);

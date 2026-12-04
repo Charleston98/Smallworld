@@ -1,0 +1,7 @@
+{
+  "name": "small-realms",
+  "version": "1.0.0",
+  "description": "A Smallworld-style conquest game for friends, playable in the browser.",
+  "private": true,
+  "scripts": { "test": "node test/sim.js", "start": "python3 -m http.server 8080" }
+}

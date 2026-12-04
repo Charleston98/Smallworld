@@ -1,0 +1,73 @@
+# 🌍 Small Realms
+
+A free, browser-based, **Smallworld-style** conquest game for 2–5 friends. Pure static
+HTML/CSS/JS – no build step, no accounts, no game server. Host it on GitHub Pages and share
+a 5-letter room code.
+
+> Unofficial fan project. It is *not* affiliated with Days of Wonder or the makers of
+> Small World, uses no official art, names or rule text, and simplifies/changes many rules.
+> If you enjoy it, buy the real board game!
+
+## Put it online with GitHub Pages (≈2 minutes)
+
+1. Create a new repository on GitHub (e.g. `small-realms`) and push this folder to it:
+   ```bash
+   git remote add origin https://github.com/<you>/small-realms.git
+   git branch -M main
+   git push -u origin main
+   ```
+2. In the repo: **Settings → Pages → Build and deployment → Source: "Deploy from a branch"**,
+   branch `main`, folder `/ (root)`, then **Save**.
+3. After a minute your game is live at `https://<you>.github.io/small-realms/`.
+
+Send that link to your friends. That's it.
+
+## Playing with friends
+
+- **Host:** enter your name → *Create room* → send friends the link (it contains the room
+  code) or the 5-letter code. Press *Start game* once everyone is in.
+- **Friends:** open the link (or enter the code on the home page) and pick a name.
+- **Dropped connection / closed tab?** Friends: reopen the page and press *Rejoin* (or just
+  reload – it reconnects automatically). Host: the game is saved in your browser; press
+  *Resume hosting* and friends reconnect to the same room code.
+- **One screen?** Use *Pass & play*.
+
+### How online play works
+
+The host's browser is the game server. Friends connect to it directly via WebRTC
+([PeerJS](https://peerjs.com), vendored in `js/vendor/`); only the initial handshake touches
+PeerJS's free public signalling server. So: the host must keep their tab open, and the game
+state lives on the host's machine.
+
+If a friend can't connect (some corporate/school networks and mobile carriers block
+peer-to-peer traffic), add a TURN relay in [`js/config.js`](js/config.js). You can also point
+`peerOptions` at your own [PeerServer](https://github.com/peers/peerjs-server).
+
+## Rules in brief
+
+- Most 🪙 after the final round wins (10 rounds with 2 players … 7 with 5).
+- Take a **race + power** combo from the row of six. Slot 1 is free; each later slot costs 1 🪙 per
+  slot skipped (those coins land on the skipped combos).
+- **Conquer** with tokens: a region costs 2, +1 per defending token, +1 Mountain, +1 Lost
+  Tribe. First conquest on the map edge, then only next to your land. Short on tokens? Roll the
+  reinforcement die (0,0,0,1,2,3).
+- **Redeploy** all but one token per region, then **score** 1 🪙 per region plus bonuses.
+- **Decline** your race when it runs out of steam: one token per region stays (still scoring),
+  and you pick a fresh race next turn.
+
+The in-game *Rules* button has the same summary. Race and power tables are at the top of
+[`js/engine.js`](js/engine.js) – adding or rebalancing one is a few lines.
+
+## Development
+
+No build needed – open `index.html`, or serve the folder (`python3 -m http.server`).
+
+```bash
+node test/sim.js   # plays 600 random full games through the rules engine and checks invariants
+```
+
+Layout: `js/engine.js` (rules, pure functions) · `js/net.js` (local / host / client sessions) ·
+`js/ui.js` (rendering & input) · `style.css`.
+
+The host validates every action with the same engine, so clients can't cheat their way around
+the rules (they could still peek at the full state in dev tools – this is a game for friends).

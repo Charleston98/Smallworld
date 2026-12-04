@@ -1,0 +1,249 @@
+/* Small Realms – sessions.
+ * Three kinds of session share one interface so the UI doesn't care:
+ *   local  – pass-and-play on one device
+ *   host   – owns the authoritative game state, friends connect to it (WebRTC via PeerJS)
+ *   client – connects to a host; sends actions, renders the state it is sent
+ * Interface: { state, seats, me, isHost, isLocal, status, act(a), onUpdate, onError, onStatus, close() } */
+(function (root) {
+  'use strict';
+  const SW = root.SW;
+  const CFG = root.SW_CONFIG || {};
+  const PREFIX = 'smallrealms-';
+  const LS_HOST = 'sr-host';
+  const LS_CLIENT = 'sr-client';
+
+  const mkCode = () => {
+    const a = 'ABCDEFGHJKMNPQRSTUVWXYZ';
+    let c = '';
+    for (let i = 0; i < 5; i++) c += a[Math.floor(Math.random() * a.length)];
+    return c;
+  };
+  const mkSecret = () => Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  const peerOpts = () => Object.assign({ debug: 1 }, CFG.peerOptions || {});
+  const readLS = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+  const noop = () => {};
+
+  /* ------------------------------------------------------------- local */
+  function createLocal(names) {
+    const S = {
+      isLocal: true, isHost: true, status: 'Pass & play', state: SW.newGame(names),
+      seats: names.map((name) => ({ name, connected: true })),
+      onUpdate: noop, onError: noop, onStatus: noop,
+      get me() { return S.state.cur; },
+      act(a) {
+        const r = SW.apply(S.state, S.state.cur, a);
+        if (!r.ok) S.onError(r.error);
+        S.onUpdate();
+        return r;
+      },
+      close() {},
+    };
+    return S;
+  }
+
+  /* -------------------------------------------------------------- host */
+  function createHost(name, resume) {
+    const saved = resume ? readLS(LS_HOST) : null;
+    const S = {
+      isHost: true, isLocal: false, me: 0, status: 'Connecting…',
+      code: saved ? saved.code : mkCode(),
+      state: saved ? saved.state : null,
+      seats: saved
+        ? saved.seats.map((x, i) => ({ name: x.name, secret: x.secret, connected: i === 0 }))
+        : [{ name, secret: mkSecret(), connected: true }],
+      onUpdate: noop, onError: noop, onStatus: noop,
+    };
+    const conns = new Map(); // seat index -> DataConnection
+    let peer = null, tries = 0, closed = false;
+
+    const setStatus = (m) => { S.status = m; S.onStatus(m); };
+    const pub = () => S.seats.map((x) => ({ name: x.name, connected: x.connected }));
+    const persist = () => {
+      try {
+        localStorage.setItem(LS_HOST, JSON.stringify({
+          code: S.code, state: S.state, seats: S.seats.map((x) => ({ name: x.name, secret: x.secret })),
+        }));
+      } catch (e) { /* storage full / disabled */ }
+    };
+    function broadcast() {
+      const msg = S.state ? { t: 'state', s: S.state, seats: pub() } : { t: 'lobby', seats: pub() };
+      conns.forEach((c) => { if (c.open) c.send(msg); });
+      persist();
+      S.onUpdate();
+    }
+
+    function open() {
+      if (closed) return;
+      peer = new Peer(PREFIX + S.code, peerOpts());
+      peer.on('open', () => { setStatus('Room open'); S.onUpdate(); });
+      peer.on('connection', handleConn);
+      peer.on('disconnected', () => { setStatus('Lost the signalling server, reconnecting…'); try { peer.reconnect(); } catch (e) { /* ignore */ } });
+      peer.on('error', (e) => {
+        if (closed) return;
+        if (e.type === 'unavailable-id') {
+          try { peer.destroy(); } catch (x) { /* ignore */ }
+          if (resume && tries++ < 15) {
+            setStatus('Waiting for the old session to release this room…');
+            setTimeout(open, 3000);
+          } else {
+            S.code = mkCode(); persist(); open();
+          }
+        } else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' || e.type === 'socket-closed') {
+          setStatus('Network problem (' + e.type + '). Retrying…');
+        } else if (e.type !== 'peer-unavailable') {
+          setStatus('Error: ' + e.type);
+        }
+      });
+    }
+
+    function reject(conn, msg) {
+      try { conn.send({ t: 'reject', msg }); } catch (e) { /* ignore */ }
+      setTimeout(() => { try { conn.close(); } catch (e) { /* ignore */ } }, 300);
+    }
+
+    function onHello(conn, m) {
+      let name = String(m.name || 'Player').trim().slice(0, 16) || 'Player';
+      const secret = String(m.secret || '');
+      let idx = secret ? S.seats.findIndex((x) => x.secret === secret) : -1;
+      if (idx < 0) {
+        if (S.state) { // game running: only a returning player may take their old seat
+          idx = S.seats.findIndex((x, i) => i > 0 && !x.connected && x.name.toLowerCase() === name.toLowerCase());
+          if (idx < 0) return reject(conn, 'This game has already started. To rejoin, use exactly the name you played with.');
+          S.seats[idx].secret = secret;
+        } else {
+          if (S.seats.length >= 5) return reject(conn, 'This room is full (5 players max).');
+          let n = name, k = 2;
+          while (S.seats.some((x) => x.name.toLowerCase() === n.toLowerCase())) n = name + ' ' + k++;
+          idx = S.seats.push({ name: n, secret, connected: true }) - 1;
+        }
+      }
+      const old = conns.get(idx);
+      if (old && old !== conn) { old.__replaced = true; try { old.close(); } catch (e) { /* ignore */ } }
+      conns.set(idx, conn);
+      conn.__seat = idx;
+      S.seats[idx].connected = true;
+      conn.send({ t: 'welcome', you: idx, code: S.code });
+      broadcast();
+    }
+
+    function handleConn(conn) {
+      conn.on('data', (m) => {
+        if (!m || typeof m !== 'object') return;
+        if (m.t === 'hello') return onHello(conn, m);
+        const idx = conn.__seat;
+        if (idx === undefined) return;
+        if (m.t === 'act' && S.state) {
+          const r = SW.apply(S.state, idx, m.a || {});
+          if (!r.ok) { try { conn.send({ t: 'err', msg: r.error }); } catch (e) { /* ignore */ } } else broadcast();
+        }
+      });
+      const gone = () => {
+        const idx = conn.__seat;
+        if (idx === undefined || conn.__replaced || conns.get(idx) !== conn) return;
+        conns.delete(idx);
+        if (S.seats[idx]) S.seats[idx].connected = false;
+        broadcast();
+      };
+      conn.on('close', gone);
+      conn.on('error', gone);
+    }
+
+    S.act = (a) => {
+      if (!S.state) return { ok: false, error: 'Game has not started.' };
+      const r = SW.apply(S.state, 0, a);
+      if (!r.ok) S.onError(r.error); else broadcast();
+      return r;
+    };
+    S.start = () => {
+      if (S.state) return;
+      const keep = S.seats.map((x, i) => i).filter((i) => S.seats[i].connected);
+      if (keep.length < 2) { S.onError('Need at least 2 connected players.'); return; }
+      const seats = keep.map((i) => S.seats[i]);
+      const newConns = new Map();
+      keep.forEach((oldI, newI) => { const c = conns.get(oldI); if (c) { c.__seat = newI; newConns.set(newI, c); } });
+      conns.forEach((c, i) => { if (!keep.includes(i)) { try { c.close(); } catch (e) { /* ignore */ } } });
+      conns.clear(); newConns.forEach((c, i) => conns.set(i, c));
+      S.seats = seats;
+      S.state = SW.newGame(seats.map((x) => x.name));
+      conns.forEach((c, i) => { if (c.open) c.send({ t: 'welcome', you: i, code: S.code }); });
+      broadcast();
+    };
+    S.close = (forget) => {
+      closed = true;
+      try { peer && peer.destroy(); } catch (e) { /* ignore */ }
+      if (forget) { try { localStorage.removeItem(LS_HOST); } catch (e) { /* ignore */ } }
+    };
+
+    open();
+    persist();
+    return S;
+  }
+
+  /* ------------------------------------------------------------ client */
+  function createClient(code, name) {
+    code = String(code).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const prev = readLS(LS_CLIENT);
+    const secret = prev && prev.code === code && prev.secret ? prev.secret : mkSecret();
+    try { localStorage.setItem(LS_CLIENT, JSON.stringify({ code, name, secret })); } catch (e) { /* ignore */ }
+    const S = {
+      isHost: false, isLocal: false, me: null, code, state: null, seats: [], status: 'Connecting…',
+      onUpdate: noop, onError: noop, onStatus: noop,
+    };
+    let peer = null, conn = null, closed = false, timer = null;
+    const setStatus = (m) => { S.status = m; S.onStatus(m); };
+
+    function retry(why) {
+      if (closed) return;
+      setStatus(why + ' Retrying…');
+      S.connected = false;
+      S.onUpdate();
+      clearTimeout(timer);
+      timer = setTimeout(connect, 3000);
+    }
+    function connect() {
+      if (closed) return;
+      try { peer && peer.destroy(); } catch (e) { /* ignore */ }
+      peer = new Peer(undefined, peerOpts());
+      peer.on('open', () => {
+        conn = peer.connect(PREFIX + code, { reliable: true });
+        conn.on('open', () => { S.connected = true; setStatus('Connected'); conn.send({ t: 'hello', name, secret }); });
+        conn.on('data', onData);
+        conn.on('close', () => retry('Disconnected from host.'));
+        conn.on('error', () => retry('Connection error.'));
+      });
+      peer.on('error', (e) => {
+        if (closed) return;
+        if (e.type === 'peer-unavailable') retry('Room ' + code + ' not found (is the host online?).');
+        else retry('Network error (' + e.type + ').');
+      });
+    }
+    function onData(m) {
+      if (!m || typeof m !== 'object') return;
+      if (m.t === 'welcome') S.me = m.you;
+      else if (m.t === 'lobby') { S.seats = m.seats; S.onUpdate(); }
+      else if (m.t === 'state') { S.state = m.s; S.seats = m.seats; S.onUpdate(); }
+      else if (m.t === 'err') S.onError(m.msg);
+      else if (m.t === 'reject') { closed = true; S.rejected = true; S.onError(m.msg); S.onUpdate(); }
+    }
+    S.act = (a) => {
+      if (conn && conn.open) conn.send({ t: 'act', a });
+      else S.onError('Not connected to the host right now.');
+      return { ok: true };
+    };
+    S.close = (forget) => {
+      closed = true; clearTimeout(timer);
+      try { peer && peer.destroy(); } catch (e) { /* ignore */ }
+      if (forget) { try { localStorage.removeItem(LS_CLIENT); } catch (e) { /* ignore */ } }
+    };
+    connect();
+    return S;
+  }
+
+  root.Net = {
+    createLocal, createHost, createClient,
+    savedHost: () => readLS(LS_HOST),
+    savedClient: () => readLS(LS_CLIENT),
+    forgetHost: () => { try { localStorage.removeItem(LS_HOST); } catch (e) { /* ignore */ } },
+    forgetClient: () => { try { localStorage.removeItem(LS_CLIENT); } catch (e) { /* ignore */ } },
+  };
+})(window);
