@@ -6,6 +6,7 @@ a 5-letter room code.
 
 > Unofficial fan project. It is *not* affiliated with Days of Wonder or the makers of
 > Small World, uses no official art, names or rule text, and simplifies/changes many rules.
+> All artwork (crest, icons, tokens, textures, UI chrome) is original.
 > If you enjoy it, buy the real board game!
 
 ## Put it online with GitHub Pages (≈2 minutes)
@@ -67,7 +68,14 @@ node test/sim.js   # plays 600 random full games through the rules engine and ch
 ```
 
 Layout: `js/engine.js` (rules, pure functions) · `js/net.js` (local / host / client sessions) ·
-`js/ui.js` (rendering & input) · `style.css`.
+`js/ui.js` (rendering & input) · `js/sprite.js` (inline icon sprite) · `style.css` ·
+`assets/art/` (the art kit: logos, icons, terrain textures, tokens, 9-slice UI chrome and a
+`preview.html` contact sheet; see its README) · `assets/art-src/` (the Python generators that
+produced it) · `assets/fonts/` (Cinzel & EB Garamond, SIL OFL) · `docs/DESIGN_BRIEF.md` (the brief
+the art was made from).
+
+To change an icon: edit `assets/art/sprite.svg` (or regenerate it from `assets/art-src/`), then
+rebuild `js/sprite.js` from it (it is just `sprite.svg` wrapped in a script that injects it).
 
 The host validates every action with the same engine, so clients can't cheat their way around
 the rules (they could still peek at the full state in dev tools – this is a game for friends).

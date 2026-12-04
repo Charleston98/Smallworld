@@ -1,0 +1,32 @@
+/* Small Realms UI chrome. Paths are relative to this folder; adjust to your asset dir. */
+:root{--parchment:#efe2c2;--parchment-aged:#d9c79a;--ink:#2b1d12;--walnut:#2a1f17;--crimson:#8c2b2b;--gold:#c8962c;
+--t-farmland:#d9c27a;--t-forest:#5f8a4f;--t-hill:#b58b55;--t-mountain:#8d8a86;--t-swamp:#6f7f55;--t-water:#4f86a8;
+--p1:#e4572e;--p2:#2e86ab;--p3:#3fa34d;--p4:#9b5de5;--p5:#f2a900}
+.sr-panel{border:28px solid transparent;border-image:url(panel.svg) 28 fill / 28px stretch;padding:4px;color:var(--ink);font-family:"EB Garamond",Georgia,serif}
+.sr-frame{border:28px solid transparent;border-image:url(frame-wood.svg) 32 / 28px stretch}
+.sr-btn{display:inline-flex;align-items:center;gap:.4em;min-height:40px;padding:0 6px;border:14px solid transparent;border-top-width:8px;border-bottom-width:8px;
+ border-image:url(btn-primary.svg) 14 fill / 14px 14px stretch;color:var(--ink);background:none;font:600 1rem/1 Cinzel,serif;letter-spacing:.04em;cursor:pointer}
+.sr-btn--secondary{border-image-source:url(btn-secondary.svg);color:var(--parchment)}
+.sr-btn:hover{filter:brightness(1.08)} .sr-btn:active{filter:brightness(.92);transform:translateY(1px)}
+.sr-btn:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.sr-btn svg{width:20px;height:20px}
+.sr-banner{display:inline-block;padding:0 12px;border-style:solid;border-width:8px 44px 18px;border-color:transparent;
+ border-image:url(banner.svg) 8 44 18 fill / 8px 44px 18px stretch;color:var(--parchment);font:700 1.15rem/1.6 Cinzel,serif;letter-spacing:.06em;text-align:center}
+.sr-divider{height:24px;background:url(divider.svg) center/auto 24px no-repeat;border:0;margin:12px 0}
+.sr-icon{width:1em;height:1em;fill:currentColor;vertical-align:-.125em}
+/* Token: <div class="sr-token" style="--p:1"><img src="token-p1.svg"><svg><use href="#r-elves"/></svg><b>4</b></div> */
+.sr-token{position:relative;width:64px;height:72px;color:var(--ink)}
+.sr-token>img{position:absolute;inset:0;width:100%;height:100%}
+.sr-token>svg{position:absolute;left:28.1%;top:24.4%;width:43.8%;height:39%}
+.sr-token>b{position:absolute;left:66%;top:70.6%;width:29.7%;height:26.4%;display:grid;place-items:center;color:var(--parchment);font:700 13px/1 Cinzel,serif}
+.sr-hex{clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background-size:64px 64px}
+.sr-hex--farmland{background-image:url(tex-farmland.svg)}.sr-hex--forest{background-image:url(tex-forest.svg)}.sr-hex--hill{background-image:url(tex-hill.svg)}
+.sr-hex--mountain{background-image:url(tex-mountain.svg)}.sr-hex--swamp{background-image:url(tex-swamp.svg)}.sr-hex--water{background-image:url(tex-water.svg)}
+.sr-card{position:relative;width:150px;height:200px;background:url(card-frame.svg) 0 0/100% 100%;color:var(--ink);font-family:"EB Garamond",serif}
+.sr-card__race{position:absolute;left:14px;top:14px;width:28px;height:28px}
+.sr-card__power{position:absolute;left:110px;top:50px;width:24px;height:24px;color:var(--crimson)}
+.sr-card__title{position:absolute;left:50px;right:12px;top:17px;height:22px;display:flex;align-items:center;font:700 10.5px/1.05 Cinzel,serif;letter-spacing:.02em}
+.sr-card__desc{position:absolute;left:14px;right:40px;top:60px;bottom:56px;font-size:11.5px;line-height:1.25}
+.sr-card__count{position:absolute;left:14px;top:160px;width:28px;height:28px;display:grid;place-items:center;color:var(--parchment);font:700 14px/1 Cinzel,serif}
+.sr-card__coins{position:absolute;left:94px;top:164px;width:44px;height:24px;display:flex;justify-content:center;color:var(--gold)}
+.sr-card__coins svg{width:22px;height:22px;margin-left:-12px}
