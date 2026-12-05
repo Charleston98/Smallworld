@@ -21,7 +21,7 @@
   function paint() {
     const t = current();
     document.querySelectorAll('.musicbtn').forEach((b) => {
-      b.classList.toggle('on', on);
+      b.classList.toggle('active', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
       b.title = on ? `Music on${t ? ': ' + t[0] : ''} (click to mute)` : 'Music off (click to play)';
       b.querySelector('.ml').textContent = on ? 'Music' : 'Muted';

@@ -100,7 +100,7 @@
         </div>
         <p><button class="sr-btn sr-btn--secondary" id="local">Start local game</button></p>
       </div>
-      <p class="row"><button class="sr-btn sr-btn--secondary" id="rules">${ic('i-book')} How to play</button><button class="sr-btn sr-btn--secondary musicbtn" aria-label="Toggle music"><span aria-hidden="true">♪</span> <span class="ml">Music</span></button></p>
+      <p class="row"><button class="sr-btn sr-btn--secondary" id="rules">${ic('i-book')} How to play</button><button class="sr-btn sr-btn--secondary musicbtn" aria-label="Toggle music"><span aria-hidden="true">♪</span> <span class="ml">Music</span></button><button class="sr-btn sr-btn--secondary sfxbtn" aria-label="Toggle sound effects"><span aria-hidden="true">♫</span> <span class="ml">Effects</span></button></p>
       <p class="small muted" style="text-align:center">Build ${esc(window.SR_BUILD || 'dev')}</p>
     </div>`;
 
@@ -479,7 +479,7 @@
           ${session.isLocal ? '' : `<span class="pill">Room <b>${esc(session.code)}</b></span>`}
           <span class="pill" id="status" style="${offline ? 'color:#ff8a7a' : ''}">${esc(offline ? 'Reconnecting…' : session.status)}</span>
         </div>
-        <div class="row"><button class="sr-btn sr-btn--secondary" id="rules">${ic('i-book')} Rules</button><button class="sr-btn sr-btn--secondary musicbtn" aria-label="Toggle music"><span aria-hidden="true">♪</span> <span class="ml">Music</span></button><button class="sr-btn sr-btn--secondary" id="leave">Leave</button></div>
+        <div class="row"><button class="sr-btn sr-btn--secondary" id="rules">${ic('i-book')} Rules</button><button class="sr-btn sr-btn--secondary musicbtn" aria-label="Toggle music"><span aria-hidden="true">♪</span> <span class="ml">Music</span></button><button class="sr-btn sr-btn--secondary sfxbtn" aria-label="Toggle sound effects"><span aria-hidden="true">♫</span> <span class="ml">Effects</span></button><button class="sr-btn sr-btn--secondary" id="leave">Leave</button></div>
       </div>
       <div class="main">
         <div class="combos chips">${s.combos.map((c, i) => chipHTML(c, i, s, picking)).join('')}</div>

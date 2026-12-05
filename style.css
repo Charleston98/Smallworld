@@ -95,7 +95,7 @@ button.sr-card .sr-card__title.t-xl { font-size: 8px; line-height: 1; }
 button.sr-card .sr-card__title > span { display: block; }
 button.sr-card .sr-card__desc { top: 78px; left: 12px; right: 12px; bottom: 54px; font-size: 10.3px; line-height: 1.17; overflow: hidden; }
 button.sr-card .sr-card__desc b { font-weight: 700; }
-button.sr-card .sr-card__power { left: 112px; top: 44px; width: 26px; height: 26px; }
+button.sr-card .sr-card__power { left: 109px; top: 49px; width: 26px; height: 26px; }
 button.sr-card .sr-card__cost { position: absolute; left: 46px; width: 48px; top: 166px; text-align: center; font: 700 10px/1.2 Cinzel, serif; color: var(--ink); }
 button.sr-card.pickable { cursor: pointer; filter: drop-shadow(0 0 7px var(--gold)); }
 
@@ -206,5 +206,4 @@ svg.board.zoomed { cursor: move; }
 .reflist { margin: 0; padding-left: 1.1rem; columns: 2 18rem; column-gap: 1.2rem; }
 .reflist li { break-inside: avoid; margin-bottom: .25rem; }
 
-.musicbtn.on { box-shadow: 0 0 0 1px var(--gold) inset; }
-.musicbtn:not(.on) { opacity: .75; }
+.musicbtn:not(.active), .sfxbtn:not(.active) { opacity: .7; }

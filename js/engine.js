@@ -451,6 +451,7 @@
     const mine = mainRegions(s, pi);
     // an older declined race is wiped from the map (Ghouls and Spirits have their own slots)
     if (!isGhoul) for (const r of s.regions) if (r.owner === pi && r.declined && (isSpirit ? r.spirit : !r.spirit)) release(r);
+    if (isGhoul) for (const r of s.regions) if (r.owner === pi && r.ghoul) release(r); // a new Ghoul army replaces the old one
     for (const r of mine) {
       r.hero = false; r.camp = false; r.dragon = false; r.burrow = false;
       if (isGhoul) { r.ghoul = true; continue; }          // Ghouls stay active, tokens and all
