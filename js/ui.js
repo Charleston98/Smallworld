@@ -62,8 +62,6 @@
       <div class="hero">
         <img src="${ART}logo-stacked-dark.svg" alt="Small Realms">
         <div class="cast" aria-hidden="true">${SW.RACES.slice().sort(() => Math.random() - 0.5).slice(0, 6).map((r) => portrait(r.id, Math.random())).join('')}</div>
-        <p>A Smallworld-style conquest game for 2–5 friends. Free, no sign-up, runs right in your browser.</p>
-        <p class="small muted">Unofficial fan project – not affiliated with the makers of Small World. Please support the original board game!</p>
       </div>
       <div class="sr-panel">
         <label class="small" for="nm"><b>Your name</b></label>
