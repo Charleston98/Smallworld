@@ -21,6 +21,13 @@ input::placeholder { color: #8a7a5c; }
 .small { font-size: .88rem; }
 .row { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
 .sr-icon { flex: none; }
+.sr-icon.coin { width: 1.2em; height: 1.2em; }
+.sr-icon.pr { width: 30px; height: 30px; vertical-align: middle; }
+.sr-icon.pw { width: 26px; height: 26px; vertical-align: middle; }
+.sr-icon.ghost { opacity: .55; filter: grayscale(1); }
+.cast { display: flex; justify-content: center; gap: 4px; margin: .2rem 0 .6rem; }
+.cast .sr-icon.pr { width: 52px; height: 52px; filter: drop-shadow(0 3px 4px #000a); }
+@media (max-width: 520px) { .cast .sr-icon.pr { width: 40px; height: 40px; } }
 
 /* buttons: chrome.css supplies .sr-btn; a few tweaks */
 .sr-btn:disabled { filter: grayscale(.9) brightness(.75); cursor: not-allowed; transform: none; }
@@ -66,8 +73,6 @@ button.sr-card .sr-card__title { text-transform: none; }
 button.sr-card .sr-card__desc { top: 74px; left: 12px; right: 12px; bottom: 54px; font-size: 10.3px; line-height: 1.17; overflow: hidden; }
 button.sr-card .sr-card__desc b { font-weight: 700; }
 button.sr-card .sr-card__power { left: 112px; top: 44px; width: 26px; height: 26px; }
-button.sr-card .sr-card__race, button.sr-card .sr-card__power { fill: currentColor; }
-button.sr-card .sr-card__race { color: var(--ink); }
 button.sr-card .sr-card__cost { position: absolute; left: 46px; width: 48px; top: 166px; text-align: center; font: 700 10px/1.2 Cinzel, serif; color: var(--ink); }
 button.sr-card.pickable { cursor: pointer; filter: drop-shadow(0 0 7px var(--gold)); }
 button.sr-card.pickable:hover { transform: translateY(-5px); }
@@ -82,9 +87,8 @@ svg.board { width: 100%; height: auto; display: block; max-height: 76vh; }
 .hex polygon { stroke: #2b1d12; stroke-width: 2.4; stroke-linejoin: round; }
 .hex text { pointer-events: none; text-anchor: middle; dominant-baseline: central; }
 .hex .tok text.n { font: 700 8.5px Cinzel, serif; fill: #efe2c2; }
-.hex .ter { color: #2b1d12; opacity: .6; pointer-events: none; }
-.hex .mag { color: #c8962c; stroke: #2b1d12; stroke-width: 1.3px; paint-order: stroke; pointer-events: none; }
-.hex .tribe { color: #efe2c2; stroke: #2b1d12; stroke-width: 1.5px; paint-order: stroke; pointer-events: none; }
+.hex .ter, .hex .mag, .hex .tribe { pointer-events: none; }
+.hex .ter { opacity: .92; }
 .hex .cost circle { fill: #efe2c2; stroke: #2b1d12; stroke-width: 1.6; }
 .hex .cost text { font: 700 10px Cinzel, serif; fill: #2b1d12; }
 .hex.afford polygon { stroke: #35c46a; stroke-width: 5; cursor: pointer; }
@@ -107,9 +111,10 @@ svg.board { width: 100%; height: auto; display: block; max-height: 76vh; }
 .pcard .bd { flex: 1; min-width: 0; }
 .pcard .hd { display: flex; align-items: center; gap: .4rem; font: 700 .95rem/1.2 Cinzel, serif; flex-wrap: wrap; }
 .pcard .hd .coins { margin-left: auto; color: var(--crimson); font-size: 1.1rem; display: inline-flex; align-items: center; gap: .2em; }
-.pcard .coins .sr-icon { color: #b58419; width: 1.2em; height: 1.2em; }
 .pcard .rw { font-size: .9rem; margin-top: 2px; line-height: 1.25; display: flex; align-items: center; gap: .3em; flex-wrap: wrap; }
-.pcard .rw .sr-icon { width: 1.3em; height: 1.3em; }
+.pcard .rw .sr-icon.pr { width: 30px; height: 30px; }
+.pcard .rw .sr-icon.pw { width: 24px; height: 24px; }
+.pcard .rt { flex: 1; min-width: 0; line-height: 1.2; }
 .pcard .dec { opacity: .7; font-style: italic; }
 
 .log { background: #1d150e; border: 2px solid #5a4630; border-radius: 8px; padding: .5rem .7rem; height: 190px; overflow-y: auto; font-size: .92rem; color: #c9b78d; }

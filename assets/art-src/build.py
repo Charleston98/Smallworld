@@ -24,8 +24,32 @@ def w(name, s):
 
 
 # ---------------- 1. icons + sprite ----------------
+from portraits import RACE_FUNCS, colour_svg_body, mono_geom
 icons = all_icons()
-D = {k: to_d(g) for k, g in icons.items()}
+D = {}
+for k, g in icons.items():
+    D[(k + "-sm") if k.startswith("r-") else k] = to_d(g)
+PORTRAITS = {}
+for n, fn in RACE_FUNCS.items():
+    pt = fn()
+    D["r-" + n] = to_d(mono_geom(pt), .15)
+    PORTRAITS[n] = colour_svg_body(pt)
+order = [f"r-{n}" for n in RACE_FUNCS] + [f"r-{n}-sm" for n in RACE_FUNCS]
+D = {**{k: D[k] for k in order}, **{k: v for k, v in D.items() if k not in order}}
+from portraits_f import FEMALE_FUNCS
+from colourart import POWER_FUNCS, MARKER_FUNCS, TERRAIN_FUNCS
+COLOUR = {}
+for n, body in PORTRAITS.items():
+    COLOUR[("portrait", n, "pr-" + n)] = body
+    COLOUR[("portrait", n + "-f", "pr-" + n + "-f")] = colour_svg_body(FEMALE_FUNCS[n]())
+for kind, funcs, pre in (("power", POWER_FUNCS, "pw-"), ("marker", MARKER_FUNCS, "mk-"), ("terrain", TERRAIN_FUNCS, "tc-")):
+    for n, fn in funcs.items():
+        COLOUR[(kind, n, pre + n)] = colour_svg_body(fn())
+for (kind, n, sid), body in COLOUR.items():
+    w(f"{kind}-{n}.svg", f'<svg {NS} viewBox="0 0 64 64" width="64" height="64">{body}</svg>\n')
+w("sprite-colour.svg", f'<svg {NS} style="display:none">\n' + "\n".join(
+    f'<symbol id="{sid}" viewBox="0 0 64 64">{body}</symbol>' for (kind, n, sid), body in COLOUR.items()) + "\n</svg>\n")
+print("colour sprite", sum(len(v) for v in COLOUR.values()) // 1024, "KB")
 sizes = {}
 for k, d in D.items():
     s = w(f"{k}.svg", f'<svg {NS} viewBox="0 0 32 32" width="32" height="32"><path fill="currentColor" fill-rule="evenodd" d="{d}"/></svg>\n')
@@ -340,7 +364,7 @@ for i in range(5):
     tk = open(os.path.join(OUT, f"token-p{i + 1}.svg")).read()
     tk_in = tk.split(">", 1)[1].rsplit("</svg>", 1)[0].replace('id="c"', f'id="c{i}"').replace("url(#c)", f"url(#c{i})")
     toks += (f'<g transform="translate({x} 450) scale(1.15)">{tk_in}'
-             f'<path transform="translate(19 19) scale(.82)" fill="{INK}" fill-rule="evenodd" d="{D[race_pick[i]]}"/>'
+             f'<g transform="translate(18 17.5) scale(.44)">{PORTRAITS[race_pick[i][2:]]}</g>'
              f'<text x="52" y="64.5" text-anchor="middle" font-family="Cinzel" font-weight="700" font-size="12" fill="{PARCH}">{[4, 5, 3, 6, 5][i]}</text></g>')
 social = (f'<svg {NS} viewBox="0 0 1200 630" width="1200" height="630"><defs>{NOISE.replace("x=\"0\" y=\"0\"", "")}{texdefs}'
           f'<radialGradient id="v" cx=".5" cy=".5" r=".75"><stop offset=".55" stop-color="{AGED}" stop-opacity="0"/><stop offset="1" stop-color="#a8915c" stop-opacity=".85"/></radialGradient></defs>'

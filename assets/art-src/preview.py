@@ -39,13 +39,13 @@ css = rd("chrome.css")
 for n in ["panel.svg", "frame-wood.svg", "btn-primary.svg", "btn-secondary.svg", "banner.svg", "divider.svg", "card-frame.svg"] + [f"tex-{t}.svg" for t in TERRAIN]:
     css = css.replace(f"url({n})", f'url("{uri(n)}")')
 
-sprite = rd("sprite.svg")
+sprite = rd("sprite.svg") + rd("sprite-colour.svg")
 NOTES = {
-    "r-halflings": "Curls + pipe get busy at 16 px; reads as a round curly head rather than a face.",
-    "r-trolls": "Profile view (nose to the right) is a deliberate silhouette break; at 16 px the nose carries it, the ear less so.",
-    "r-ratmen": "Whiskers are 0.6-unit hairlines: decorative at 32 px, they vanish at 16 px (snout + round ear still carry it).",
-    "r-giants": "Body is off-centre to fit the club, so it sits slightly left next to other busts.",
-    "p-*": "All powers are knock-outs inside a scalloped wax seal, so they never get confused with race busts. Cost: the emblem is ~20 units wide, so at 16 px it is ~10 px of detail. Swamp, merchant and alchemist are the weakest at 16 px.",
+    "r-* (detailed)": "These are drawn from the colour portraits, so the internal facet and feature lines are kept as hairline cut-outs. They're great at 24–48 px and noisy below 20 px, which is what the r-*-sm silhouettes are for. Most are 1.0–1.6 KB (halflings is the biggest at 1.6 KB) because of the extra detail.",
+    "female portraits": "One per race. They share the silhouette language of the male portrait (same headgear family, colours and gear), so a race still reads at a glance whichever version is on the token.",
+    "pw-flying": "Wings are hard to read inside a circle. This one is a stacked-feather wing angled upwards, and it's the weakest colour power at 24 px.",
+    "portraits": "Colour is baked in (it isn't tinted with currentColor), because that's the whole point. Each one is ~2.6–6 KB. Very thin details (ratmen whiskers, spectacle rims) drop out below ~32 px.",
+                    "p-*": "All powers are knock-outs inside a scalloped wax seal, so they never get confused with race busts. Cost: the emblem is ~20 units wide, so at 16 px it is ~10 px of detail. Swamp, merchant and alchemist are the weakest at 16 px.",
     "p-swamp / p-wealthy": "~1.02–1.05 KB each — a touch over the ~1 KB target because of the seal's scalloped edge.",
     "i-coin": "Drawn as a side-on stack (not a flat disc) on purpose, so it can't be mistaken for a power seal.",
     "favicon": "At 16 px the castle reduces to a crenellated blob on a crimson shield; colour + shape still read as the brand. Built for 32 px as asked.",
@@ -53,8 +53,8 @@ NOTES = {
 }
 
 
-def grid(ids, cls=""):
-    return "".join(f'<figure class="ic {cls}"><div class="sz"><svg><use href="#{i}"/></svg><svg class="s16"><use href="#{i}"/></svg></div>'
+def grid(ids, cls="", cpre=None):
+    return "".join(f'<figure class="ic {cls}">' + (f'<svg class="col"><use href="#{cpre}{i[2:]}"/></svg>' if cpre else "") + f'<div class="sz"><svg><use href="#{i}"/></svg><svg class="s16"><use href="#{i}"/></svg></div>'
                    f'<div class="sz dk"><svg><use href="#{i}"/></svg><svg class="s16"><use href="#{i}"/></svg></div><figcaption>{i}</figcaption></figure>'
                    for i in ids)
 
@@ -64,13 +64,17 @@ powers = ["p-" + p for p in POWERS]
 terr = ["t-" + t for t in TERRAIN]
 marks = ["i-" + m for m in MARKERS]
 pairs = list(zip(races, powers))
-pair_html = "".join(f'<div class="pair"><svg><use href="#{a}"/></svg><svg class="pw"><use href="#{b}"/></svg><span>{a[2:].title()} · {b[2:].title()}</span></div>' for a, b in pairs)
+race_cards = "".join(f'''<figure class="pc"><div class="mf"><svg class="big"><use href="#pr-{r[2:]}"/></svg><svg class="big"><use href="#pr-{r[2:]}-f"/></svg></div>
+<div class="minis"><span class="lt"><svg class="m32"><use href="#{r}"/></svg><svg class="m16"><use href="#{r}-sm"/></svg></span>
+<span class="dk"><svg class="m32"><use href="#{r}"/></svg><svg class="m16"><use href="#{r}-sm"/></svg></span></div>
+<figcaption>{r[2:].title()}</figcaption></figure>''' for r in races)
+pair_html = "".join(f'<div class="pair"><svg><use href="#pr-{a[2:]}"/></svg><svg class="pw"><use href="#pw-{b[2:]}"/></svg><span>{a[2:].title()} · {b[2:].title()}</span></div>' for a, b in pairs)
 
-hexes = "".join(f'''<figure class="hx"><div class="sr-hex sr-hex--{t}"><div class="ontop"><div class="sr-token mini"><img src="{uri(f"token-p{i % 5 + 1}.svg")}"><svg><use href="#{races[i]}"/></svg><b>{i + 2}</b></div></div></div>
-<figcaption><svg class="ti"><use href="#t-{t}"/></svg>tex-{t}.svg</figcaption></figure>''' for i, t in enumerate(TERRAIN))
+hexes = "".join(f'''<figure class="hx"><div class="sr-hex sr-hex--{t}"><div class="ontop"><div class="sr-token mini"><img src="{uri(f"token-p{i % 5 + 1}.svg")}"><svg><use href="#pr-{races[i][2:]}{"-f" if i % 2 else ""}"/></svg><b>{i + 2}</b></div></div></div>
+<figcaption><svg class="ti"><use href="#tc-{t}"/></svg>tex-{t}.svg</figcaption></figure>''' for i, t in enumerate(TERRAIN))
 
-tokens = "".join(f'''<figure><div class="sr-token"><img src="{uri(f"token-p{i + 1}.svg")}"><svg><use href="#{r}"/></svg><b>{n}</b></div>
-<div class="sr-token"><img src="{uri(f"token-p{i + 1}-declined.svg")}"><svg style="opacity:.6"><use href="#{r}"/></svg></div>
+tokens = "".join(f'''<figure><div class="sr-token"><img src="{uri(f"token-p{i + 1}.svg")}"><svg><use href="#pr-{r[2:]}{"-f" if i % 2 else ""}"/></svg><b>{n}</b></div>
+<div class="sr-token"><img src="{uri(f"token-p{i + 1}-declined.svg")}"><svg style="opacity:.55;filter:grayscale(1)"><use href="#pr-{r[2:]}{"-f" if i % 2 else ""}"/></svg></div>
 <figcaption>P{i + 1} · {o}</figcaption></figure>''' for i, (r, n, o) in enumerate(zip(["r-elves", "r-dwarves", "r-wizards", "r-ratmen", "r-tritons"], [4, 5, 3, 6, 5], ["chief", "bend", "chevron", "per pale", "bordure"])))
 
 pal = [("parchment", "#efe2c2"), ("aged", "#d9c79a"), ("ink", "#2b1d12"), ("walnut", "#2a1f17"), ("crimson", "#8c2b2b"), ("gold", "#c8962c"),
@@ -93,12 +97,18 @@ h2{{font:700 22px/1.2 Cinzel,serif;margin:36px 0 10px;letter-spacing:.04em}}
 .row{{display:flex;flex-wrap:wrap;gap:16px;align-items:center}}
 .box{{background:#d9c79a55;border:1px solid #2b1d1233;border-radius:8px;padding:14px}}
 .dark{{background:#2a1f17;color:#efe2c2}}
-.grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:10px}}
 .ic{{margin:0;text-align:center;font:12px/1.3 ui-monospace,monospace}}
 .ic .sz{{display:flex;justify-content:center;align-items:center;gap:10px;padding:8px;background:#efe2c2;border:1px solid #2b1d1222;color:#2b1d12}}
 .ic .sz.dk{{background:#2a1f17;color:#efe2c2;border-color:#0000}}
-.ic svg{{width:32px;height:32px;fill:currentColor}} .ic svg.s16{{width:16px;height:16px}}
+.ic svg{{width:32px;height:32px;fill:currentColor}} .ic svg.col{{width:80px;height:80px;display:block;margin:0 auto 6px}} .ic svg.s16{{width:16px;height:16px}}
 .ic.p .sz:first-child{{color:#8c2b2b}} .ic.p .sz.dk{{color:#c8962c}}
+.pgrid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}}
+.pc{{background:#d9c79a55;border:1px solid #2b1d1226;border-radius:10px;padding:10px;text-align:center}}
+.pc .big{{width:104px;height:104px}} .mf{{display:flex;justify-content:center}} .pc figcaption{{font:700 14px Cinzel,serif}}
+.minis{{display:flex;gap:6px;justify-content:center;margin:6px 0}} .minis span{{display:flex;gap:8px;align-items:center;padding:5px 8px;border-radius:6px}}
+.minis .lt{{background:#efe2c2;color:#2b1d12}} .minis .dk{{background:#2a1f17;color:#efe2c2}}
+.m32{{width:32px;height:32px;fill:currentColor}} .m16{{width:16px;height:16px;fill:currentColor}}
 .pair{{display:flex;align-items:center;gap:6px;padding:6px 10px;background:#efe2c2;border:1px solid #2b1d1222;border-radius:20px;font-size:14px}}
 .pair svg{{width:28px;height:28px;fill:#2b1d12}} .pair svg.pw{{fill:#8c2b2b}}
 .hx{{margin:0;text-align:center;font:12px ui-monospace,monospace}}
@@ -131,12 +141,14 @@ ul.notes li{{margin:6px 0}}
 <div class="box"><img src="{uri("favicon.svg")}" width="64"> <img src="{uri("favicon.svg")}" width="32"> <img src="{uri("favicon.svg")}" width="16"><br><small>favicon 64 / 32 / 16</small></div></div>
 <div class="box brand" style="margin-top:12px"><img src="{uri("social-card.png")}" width="600" alt="social card"><br><small>social-card.png · 1200×630</small></div>
 
-<h2>2 · Races <small>(r-*, portrait busts)</small></h2><div class="grid">{grid(races)}</div>
-<h2>3 · Powers <small>(p-*, wax-seal knock-outs)</small></h2><div class="grid">{grid(powers, "p")}</div>
+<h2>2 · Races</h2>
+<p><b>Full-colour portraits</b> (<code>portrait-*.svg</code> / <code>#pr-*</code> in <code>sprite-portraits.svg</code>) for cards, tokens and the race picker. Underneath each one: the single-colour <code>r-*</code> drawn from the portrait (shown at 32 px on light and dark), and the simple <code>r-*-sm</code> silhouette for 16–20 px.</p>
+<div class="pgrid">{race_cards}</div>
+<h2>3 · Powers</h2><p>Full colour: <code>power-*.svg</code> / <code>#pw-*</code>. Single colour: <code>p-*</code>, knocked out of a wax seal.</p><div class="grid">{grid(powers, "p", "pw-")}</div>
 <h3 style="font-family:Cinzel">Race + power side by side</h3><div class="row">{pair_html}</div>
-<h2>4 · Terrain icons &amp; hex textures</h2><div class="grid">{grid(terr)}</div>
+<h2>4 · Terrain icons &amp; hex textures</h2><p>Full colour: <code>terrain-*.svg</code> / <code>#tc-*</code>. Single colour: <code>t-*</code>.</p><div class="grid">{grid(terr, "", "tc-")}</div>
 <div class="row" style="margin-top:14px">{hexes}</div>
-<h2>5 · Map markers</h2><div class="grid">{grid(marks)}</div>
+<h2>5 · Map markers</h2><p>Full colour: <code>marker-*.svg</code> / <code>#mk-*</code>. Single colour: <code>i-*</code>.</p><div class="grid">{grid(marks, "", "mk-")}</div>
 <h2>6 · Player tokens <small>(active + declined)</small></h2><div class="toks">{tokens}</div>
 
 <h2>7 · UI chrome</h2>
@@ -148,10 +160,10 @@ ul.notes li{{margin:6px 0}}
 
 <h2>8 · Race/power card</h2>
 <div class="cardrow">
-<div class="sr-card"><svg class="sr-card__race"><use href="#r-tritons"/></svg><div class="sr-card__title">Seafaring Tritons</div><svg class="sr-card__power" style="fill:#8c2b2b"><use href="#p-seafaring"/></svg>
+<div class="sr-card"><svg class="sr-card__race"><use href="#pr-tritons"/></svg><div class="sr-card__title">Seafaring Tritons</div><svg class="sr-card__power"><use href="#pw-seafaring"/></svg>
 <div class="sr-card__desc">Conquer coastal regions for one token fewer. Lakes are yours to hold, too.</div><div class="sr-card__count">11</div>
-<div class="sr-card__coins"><svg style="fill:#c8962c"><use href="#i-coin"/></svg><svg style="fill:#c8962c"><use href="#i-coin"/></svg></div></div>
-<div class="sr-card"><svg class="sr-card__race"><use href="#r-halflings"/></svg><div class="sr-card__title">Stout Halflings</div><svg class="sr-card__power" style="fill:#8c2b2b"><use href="#p-stout"/></svg>
+<div class="sr-card__coins"><svg><use href="#mk-coin"/></svg><svg><use href="#mk-coin"/></svg></div></div>
+<div class="sr-card"><svg class="sr-card__race"><use href="#pr-halflings-f"/></svg><div class="sr-card__title">Stout Halflings</div><svg class="sr-card__power"><use href="#pw-stout"/></svg>
 <div class="sr-card__desc">Small, cheerful and stubborn. May go into decline at the end of a turn they also conquered in.</div><div class="sr-card__count">10</div><div class="sr-card__coins"></div></div>
 <div><img src="{uri("card-frame.svg")}" width="150" alt=""><br><small>empty frame</small></div></div>
 

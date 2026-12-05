@@ -14,7 +14,12 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = (sel, root) => (root || document).querySelector(sel);
   const ic = (id, extra) => `<svg class="sr-icon" aria-hidden="true"${extra ? ` style="${extra}"` : ''}><use href="#${id}"/></svg>`;
-  const coin = '<svg class="sr-icon" aria-hidden="true" style="color:#b58419"><use href="#i-coin"/></svg>';
+  const coin = '<svg class="sr-icon coin" aria-hidden="true"><use href="#mk-coin"/></svg>';
+  // full-colour art: stable male/female portrait per (race, key); wax-seal power emblems
+  const hash = (str) => { let h = 7; for (const c of String(str)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
+  const portraitId = (raceId, key) => `pr-${raceId}${hash(raceId + key) % 2 ? '-f' : ''}`;
+  const portrait = (raceId, key, cls) => `<svg class="sr-icon pr ${cls || ''}" aria-hidden="true"><use href="#${portraitId(raceId, key)}"/></svg>`;
+  const seal = (powerId, cls) => `<svg class="sr-icon pw ${cls || ''}" aria-hidden="true"><use href="#pw-${powerId}"/></svg>`;
   const tokenImg = (i, declined) => `${ART}token-p${i + 1}${declined ? '-declined' : ''}.svg`;
 
   function toast(msg, info) {
@@ -54,6 +59,7 @@
     <div class="screen">
       <div class="hero">
         <img src="${ART}logo-stacked-dark.svg" alt="Small Realms">
+        <div class="cast" aria-hidden="true">${SW.RACES.slice().sort(() => Math.random() - 0.5).slice(0, 6).map((r) => portrait(r.id, Math.random())).join('')}</div>
         <p>A Smallworld-style conquest game for 2–5 friends. Free, no sign-up, runs right in your browser.</p>
         <p class="small muted">Unofficial fan project – not affiliated with the makers of Small World. Please support the original board game!</p>
       </div>
@@ -168,13 +174,13 @@
     const cls = pickable ? (afford ? 'pickable' : 'locked') : '';
     const n = Math.min(c.coins, 4);
     return `<button class="sr-card ${cls}" data-pick="${i}" tabindex="${pickable && afford ? 0 : -1}" title="${esc(r.name)}: ${esc(r.desc)}  |  ${esc(p.name)}: ${esc(p.desc)}">
-      <svg class="sr-card__race" aria-hidden="true"><use href="#r-${c.race}"/></svg>
+      <svg class="sr-card__race" aria-hidden="true"><use href="#${portraitId(c.race, c.power)}"/></svg>
       <span class="sr-card__title">${esc(p.name)} ${esc(r.name)}</span>
-      <svg class="sr-card__power" aria-hidden="true"><use href="#p-${c.power}"/></svg>
+      <svg class="sr-card__power" aria-hidden="true"><use href="#pw-${c.power}"/></svg>
       <span class="sr-card__desc">${esc(r.desc)}<br><i>${esc(p.desc)}</i></span>
       <span class="sr-card__count" title="Tokens">${SW.comboTokens(c)}</span>
       <span class="sr-card__cost">${i ? `Pay ${i}` : 'Free'}</span>
-      <span class="sr-card__coins" title="${c.coins} coin${c.coins === 1 ? '' : 's'} on this card">${Array(n).fill('<svg aria-hidden="true"><use href="#i-coin"/></svg>').join('')}${c.coins > 4 ? `<span class="more">+${c.coins - 4}</span>` : ''}</span>
+      <span class="sr-card__coins" title="${c.coins} coin${c.coins === 1 ? '' : 's'} on this card">${Array(n).fill('<svg aria-hidden="true"><use href="#mk-coin"/></svg>').join('')}${c.coins > 4 ? `<span class="more">+${c.coins - 4}</span>` : ''}</span>
     </button>`;
   }
 
@@ -189,8 +195,8 @@
       <img class="ptok" src="${tokenImg(i)}" alt="">
       <div class="bd">
         <div class="hd"><span>${esc(p.name)}</span>${you ? '<span class="tag you">you</span>' : ''}${seat && !seat.connected ? '<span class="tag off">offline</span>' : ''}<span class="coins">${coin} ${p.coins}</span></div>
-        <div class="rw">${act ? `${ic('r-' + act.race)}${ic('p-' + act.power, 'color:var(--crimson)')}<b>${esc(power(act.power).name)} ${esc(race(act.race).name)}</b> · ${onBoard} on map${p.hand ? `, ${p.hand} in hand` : ''}` : '<i>no active race</i>'}</div>
-        ${p.declined ? `<div class="rw dec">${ic('i-moon')} ${esc(race(p.declined.race).name)} in decline · ${held.filter((r) => r.declined).length} region(s)</div>` : ''}
+        <div class="rw">${act ? `${portrait(act.race, p.name)}${seal(act.power)}<span class="rt"><b>${esc(power(act.power).name)} ${esc(race(act.race).name)}</b><br>${onBoard} on map${p.hand ? `, ${p.hand} in hand` : ''}</span>` : '<i>no active race</i>'}</div>
+        ${p.declined ? `<div class="rw dec">${portrait(p.declined.race, p.name, 'ghost')} ${esc(race(p.declined.race).name)} in decline · ${held.filter((r) => r.declined).length} region(s)</div>` : ''}
       </div>
     </div>`;
   }
@@ -234,15 +240,15 @@
         const rc = r.declined ? o.declined : o.active;
         const x0 = cx - tw / 2, y0 = cy - th * 0.6;
         tok = `<g class="tok"><image href="${tokenImg(r.owner, r.declined)}" x="${x0}" y="${y0}" width="${tw}" height="${th}"/>
-          <use href="#${rc ? 'r-' + rc.race : 'i-helm'}" x="${(x0 + tw * 0.281).toFixed(1)}" y="${(y0 + th * 0.244).toFixed(1)}" width="${(tw * 0.438).toFixed(1)}" height="${(th * 0.39).toFixed(1)}" style="color:#2b1d12"/>
+          <use href="#${rc ? 'r-' + rc.race + '-sm' : 'i-helm'}" x="${(x0 + tw * 0.281).toFixed(1)}" y="${(y0 + th * 0.244).toFixed(1)}" width="${(tw * 0.438).toFixed(1)}" height="${(th * 0.39).toFixed(1)}" style="color:#2b1d12"/>
           <text class="n" x="${(x0 + tw * 52 / 64).toFixed(1)}" y="${(y0 + th * 60 / 72 + 0.5).toFixed(1)}">${r.tokens}</text></g>`;
       } else if (r.tribe) {
-        tok = `<use class="tribe" href="#i-tribe" x="${cx - 13}" y="${cy - 15}" width="26" height="26"/>`;
+        tok = `<use class="tribe" href="#mk-tribe" x="${cx - 15}" y="${cy - 18}" width="30" height="30"/>`;
       }
       out += `<g class="${cls}" data-r="${r.id}"><title>${esc(tip)}</title>
         <polygon points="${pts(cx, cy, SZ - 1.5)}" fill="url(#tex-${r.terrain})"/>
-        <use class="ter" href="#t-${r.terrain}" x="${cx - SZ * 0.82}" y="${cy - 7}" width="14" height="14"/>
-        ${r.magic ? `<use class="mag" href="#i-magic" x="${cx + SZ * 0.82 - 14}" y="${cy - 7}" width="14" height="14"/>` : ''}
+        <use class="ter" href="#tc-${r.terrain}" x="${cx - SZ * 0.86}" y="${cy - 9}" width="18" height="18"/>
+        ${r.magic ? `<use class="mag" href="#mk-magic" x="${cx + SZ * 0.86 - 18}" y="${cy - 9}" width="18" height="18"/>` : ''}
         ${tok}${badge}</g>`;
     }
     return out + '</svg>';
