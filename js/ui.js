@@ -51,6 +51,7 @@
   /* =================================================================== home */
   function home() {
     if (session) { session.close(false); session = null; }
+    shownScreen = ''; window.scrollTo(0, 0);
     closeModal();
     const room = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
     const sh = Net.savedHost();
@@ -182,6 +183,18 @@
       <span class="sr-card__count" title="Tokens">${SW.comboTokens(c)}</span>
       <span class="sr-card__cost">${i ? `Pay ${i}` : 'Free'}</span>
       <span class="sr-card__coins" title="${c.coins} coin${c.coins === 1 ? '' : 's'} on this card">${Array(n).fill('<svg aria-hidden="true"><use href="#mk-coin"/></svg>').join('')}${c.coins > 4 ? `<span class="more">+${c.coins - 4}</span>` : ''}</span>
+    </button>`;
+  }
+
+  // compact chip: the real card is shown big in the hover preview (and as full cards on touch screens while picking)
+  function chipHTML(c, i, s, pickable) {
+    const r = race(c.race), p = power(c.power);
+    const afford = s.players[s.cur].coins >= i;
+    const cls = pickable ? (afford ? 'pickable' : 'locked') : '';
+    return `<button class="cchip ${cls}" data-pick="${i}" tabindex="${pickable && afford ? 0 : -1}">
+      <span class="cc-art"><svg class="sr-icon pr" aria-hidden="true"><use href="#${portraitId(c.race, c.power)}"/></svg><svg class="sr-icon pw" aria-hidden="true"><use href="#pw-${c.power}"/></svg></span>
+      <span class="cc-txt"><b>${esc(p.name)} ${esc(r.name)}</b><span class="cc-meta">${i ? `Pay ${i}` : 'Free'} · ${SW.comboTokens(c)} tokens</span></span>
+      ${c.coins ? `<span class="cc-coins" title="${c.coins} coin${c.coins === 1 ? '' : 's'} on this card">${coin}<b>${c.coins}</b></span>` : ''}
     </button>`;
   }
 
@@ -393,7 +406,9 @@
         <div class="row"><button class="sr-btn sr-btn--secondary" id="rules">${ic('i-book')} Rules</button><button class="sr-btn sr-btn--secondary" id="leave">Leave</button></div>
       </div>
       <div class="main">
-        <div class="combos">${s.combos.map((c, i) => comboHTML(c, i, s, picking)).join('')}</div>
+        ${picking && !canHover
+          ? `<div class="combos">${s.combos.map((c, i) => comboHTML(c, i, s, true)).join('')}</div>`
+          : `<div class="combos chips">${s.combos.map((c, i) => chipHTML(c, i, s, picking)).join('')}</div>`}
         <div class="sr-frame"><div class="boardwrap">${boardHTML(s, myTurn)}</div></div>
         <div class="actionbar" style="--c:${s.players[s.cur].color}">${actionBarHTML(s, myTurn)}</div>
       </div>
@@ -407,6 +422,8 @@
     $('#rules').onclick = showRules;
     $('#leave').onclick = leaveGame;
     if (s.phase === 'over' && !ui.overShown) { ui.overShown = true; showResults(s); }
+    const hovered = canHover && document.querySelector('[data-pick]:hover');
+    if (hovered) showZoom(hovered); else hideZoom(true);
   }
 
   function leaveGame() {
@@ -446,6 +463,47 @@
       <p class="small">Controls: click a glowing region to conquer · in redeploy, click to add a token and right-click (long-press) to take one back.</p>
       <p class="small">An unofficial, simplified fan game with original names and artwork. If you like it, go buy Small World by Days of Wonder!</p>`, [{ label: 'Got it', cls: 'primary' }]);
   }
+
+  /* ===================================================== card zoom preview ===
+   * A floating enlarged copy of the hovered race card. It lives outside the card row and ignores
+   * the pointer, so sweeping across the row stays instant and the preview just glides along. */
+  const canHover = window.matchMedia && window.matchMedia('(hover: hover)').matches;
+  let zoomEl = null, zoomHideTimer = null;
+  function showZoom(card) {
+    if (!canHover || !card) return;
+    clearTimeout(zoomHideTimer);
+    if (!zoomEl) { zoomEl = document.createElement('div'); zoomEl.id = 'cardzoom'; zoomEl.setAttribute('aria-hidden', 'true'); document.body.appendChild(zoomEl); }
+    const idx = +card.dataset.pick, st = session && session.state;
+    if (!st || !st.combos[idx]) return;
+    zoomEl.innerHTML = comboHTML(st.combos[idx], idx, st, false).replace(' data-pick="' + idx + '"', '').replace(/ title="[^"]*"/, '');
+    const r = card.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth, vh = window.innerHeight, gap = 10;
+    // biggest scale (≤3.4×) that fits below the row; if the window is too short, use whichever side has more room
+    const fit = (room) => Math.min(3.4, room / 200, (vw - 16) / 150);
+    const kBelow = fit(vh - r.bottom - gap - 10), kAbove = fit(r.top - gap - 10);
+    const above = kBelow < 2.2 && kAbove > kBelow;
+    const k = Math.max(1.4, above ? kAbove : kBelow);
+    const w = 150 * k, h = 200 * k;
+    const left = Math.max(8, Math.min(vw - w - 8, r.left + r.width / 2 - w / 2));
+    const top = above ? Math.max(8, r.top - gap - h) : r.bottom + gap;
+    const wasShown = zoomEl.classList.contains('show');
+    if (!wasShown) { zoomEl.classList.add('snap'); }
+    zoomEl.style.left = left.toFixed(1) + 'px';
+    zoomEl.style.top = top.toFixed(1) + 'px';
+    zoomEl.style.transform = `scale(${k.toFixed(3)})`;
+    if (!wasShown) { void zoomEl.offsetWidth; zoomEl.classList.remove('snap'); zoomEl.classList.add('show'); }
+  }
+  function hideZoom(immediate) {
+    clearTimeout(zoomHideTimer);
+    const go = () => { if (zoomEl) { zoomEl.classList.remove('show'); } };
+    if (immediate) go(); else zoomHideTimer = setTimeout(go, 70); // brief grace so crossing the gap between cards doesn't flicker
+  }
+  $app.addEventListener('mouseover', (e) => { const c = e.target.closest('[data-pick]'); if (c) showZoom(c); });
+  $app.addEventListener('mouseout', (e) => { if (e.target.closest('[data-pick]') && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('[data-pick]'))) hideZoom(); });
+  $app.addEventListener('focusin', (e) => { const c = e.target.closest('[data-pick]'); if (c) showZoom(c); });
+  $app.addEventListener('focusout', () => hideZoom());
+  window.addEventListener('scroll', () => hideZoom(true), { passive: true });
+  window.addEventListener('resize', () => hideZoom(true));
 
   /* ============================================================ interaction */
   function onRegion(id, ev) {
@@ -517,8 +575,11 @@
   });
 
   /* ================================================================ render */
+  let shownScreen = '';
   function render() {
     if (!session) return;
+    const screen = session.state ? 'game' : 'lobby';
+    if (screen !== shownScreen) { shownScreen = screen; window.scrollTo(0, 0); }
     if (!session.state) return lobby();
     game(); // any open dialog lives in #modal and is untouched by re-renders
   }
