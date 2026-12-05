@@ -16,22 +16,22 @@
 
   const RACES = [
     { id: 'humans',    name: 'Humans',    icon: '🧑', tokens: 5, desc: '+1 coin per Farmland you hold.' },
-    { id: 'dwarves',   name: 'Dwarves',   icon: '🧔', tokens: 4, desc: '+1 coin per Mountain you hold.' },
-    { id: 'elves',     name: 'Elves',     icon: '🧝', tokens: 5, desc: 'When you lose a region you get ALL its tokens back.' },
+    { id: 'dwarves',   name: 'Dwarves',   icon: '🧔', tokens: 3, desc: '+1 coin per Mountain you hold, even in decline.' },
+    { id: 'elves',     name: 'Elves',     icon: '🧝', tokens: 6, desc: 'When you lose a region you get ALL its tokens back.' },
     { id: 'orcs',      name: 'Orcs',      icon: '👹', tokens: 5, desc: '+1 coin per occupied region conquered this turn.' },
-    { id: 'giants',    name: 'Giants',    icon: '🗿', tokens: 6, desc: 'Mountains cost no extra; regions next to one of your Mountains cost 1 less.' },
+    { id: 'giants',    name: 'Giants',    icon: '🗿', tokens: 6, desc: 'Regions next to one of your Mountains cost 1 less.' },
     { id: 'halflings', name: 'Halflings', icon: '🧑‍🌾', tokens: 6, desc: 'May start anywhere. Their first 2 regions get burrows: immune to attack while active.' },
-    { id: 'trolls',    name: 'Trolls',    icon: '🧌', tokens: 5, desc: 'Each of your regions has +1 defence.' },
+    { id: 'trolls',    name: 'Trolls',    icon: '🧌', tokens: 5, desc: 'Each of your regions has +1 defence, even in decline.' },
     { id: 'skeletons', name: 'Skeletons', icon: '💀', tokens: 6, desc: '+1 token to redeploy per 2 occupied regions conquered.' },
     { id: 'ratmen',    name: 'Ratmen',    icon: '🐀', tokens: 8, desc: 'Just very, very many tokens.' },
     { id: 'tritons',   name: 'Tritons',   icon: '🧜', tokens: 6, desc: 'Regions next to water cost 1 less.' },
     { id: 'wizards',   name: 'Wizards',   icon: '🧙', tokens: 5, desc: '+1 coin per Magic region (crystal) you hold.' },
-    { id: 'ghouls',    name: 'Ghouls',    icon: '🧟', tokens: 6, desc: 'In decline, keeps ALL its tokens on the map.' },
+    { id: 'ghouls',    name: 'Ghouls',    icon: '🧟', tokens: 5, desc: 'In decline, keeps ALL its tokens on the map.' },
   ];
 
   const POWERS = [
     { id: 'alchemist', name: 'Alchemist', icon: '⚗️', tokens: 4, desc: '+2 coins at the end of every turn.' },
-    { id: 'berserk',   name: 'Berserk',   icon: '😡', tokens: 5, desc: 'May roll the reinforcement die before ANY conquest.' },
+    { id: 'berserk',   name: 'Berserk',   icon: '😡', tokens: 4, desc: 'May roll the reinforcement die before ANY conquest.' },
     { id: 'commando',  name: 'Commando',  icon: '🥷', tokens: 4, desc: 'Every conquest costs 1 less.' },
     { id: 'flying',    name: 'Flying',    icon: '🪽', tokens: 5, desc: 'May conquer any region, adjacent or not.' },
     { id: 'forest',    name: 'Forest',    icon: '🌳', tokens: 4, desc: '+1 coin per Forest you hold.' },
@@ -49,8 +49,8 @@
   const START_COINS = 5;
   const DIE = [0, 0, 0, 1, 2, 3];
   const COMBO_SLOTS = 6;
-  const SIZES = { 2: [5, 4], 3: [6, 4], 4: [7, 4], 5: [8, 4] };
-  const ROUNDS = { 2: 10, 3: 9, 4: 8, 5: 7 };
+  const SIZES = { 2: 23, 3: 30, 4: 39, 5: 48 }; // regions on the board, as in the base game
+  const ROUNDS = { 2: 10, 3: 10, 4: 9, 5: 8 };
 
   const race = (id) => RACES.find((r) => r.id === id);
   const power = (id) => POWERS.find((p) => p.id === id);
@@ -102,8 +102,8 @@
   }
 
   function genMap(n) {
-    const [w, h] = SIZES[n];
-    const N = w * h;
+    const N = SIZES[n];
+    const w = Math.ceil(Math.sqrt(N * 1.35)), h = Math.ceil(N / w);
     const cols = w + 4, rows = h + 3, W = cols * CELL, H = rows * CELL;
     let pts = [];
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) pts.push([(i + 0.5 + (Math.random() - 0.5) * 0.7) * CELL, (j + 0.5 + (Math.random() - 0.5) * 0.7) * CELL]);
@@ -216,8 +216,7 @@
     const s = {
       v: 2, phase: 'play', vb: map.vb, regions: map.regions,
       players: names.map((name, i) => ({
-        // later seats get the last word in the final round, so earlier seats start with 1 extra coin per player after them
-        name, color: PLAYER_COLORS[i], coins: START_COINS + (n - 1 - i), hand: 0, active: null, declined: null,
+        name, color: PLAYER_COLORS[i], coins: START_COINS, hand: 0, active: null, declined: null,
       })),
       combos: [], cur: 0, round: 1, maxRounds: ROUNDS[n], step: 'pick',
       stats: { occupied: 0, conquests: 0 }, lastRoll: null, log: [], winners: null,
@@ -255,10 +254,11 @@
         return { ok: false, reason: 'Must be next to a region you hold.' };
       }
     }
-    let cost = 2 + r.tribe + (r.terrain === 'mountain' && !hasRace(s, pi, 'giants') ? 1 : 0);
+    let cost = 2 + r.tribe + (r.terrain === 'mountain' ? 1 : 0);
     if (r.owner !== null) {
       cost += r.tokens;
-      if (!r.declined && hasRace(s, r.owner, 'trolls')) cost += 1;
+      const o = s.players[r.owner];
+      if (r.declined ? o.declined && o.declined.race === 'trolls' : hasRace(s, r.owner, 'trolls')) cost += 1;
     }
     let disc = 0;
     if (hasPower(s, pi, 'commando')) disc++;
@@ -300,6 +300,7 @@
       if (P === 'wealthy' && p.active.fresh) { add(7, 'Wealthy'); }
       p.active.fresh = false;
     }
+    if (p.declined && p.declined.race === 'dwarves') add(held.filter((r) => r.declined && r.terrain === 'mountain').length, 'Dwarves (decline)');
     p.coins += gain;
     log(s, `${p.name} scores +${gain} (${parts.join(', ')}) → ${p.coins}`);
   }

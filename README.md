@@ -47,8 +47,8 @@ peer-to-peer traffic), add a TURN relay in [`js/config.js`](js/config.js). You c
 
 ## Rules in brief
 
-- Most 🪙 after the final round wins (10 rounds with 2 players … 7 with 5). Everyone starts with
-  5 🪙, +1 per player after them in turn order (the last seats get the final, unanswered attacks).
+- Most 🪙 after the final round wins (10 rounds for 2–3 players, 9 for 4, 8 for 5). Everyone
+  starts with 5 🪙.
 - Take a **race + power** combo from the row of six. Slot 1 is free; each later slot costs 1 🪙 per
   slot skipped (those coins land on the skipped combos).
 - **Conquer** with tokens: a region costs 2, +1 per defending token, +1 Mountain, +1 Lost
@@ -62,11 +62,10 @@ peer-to-peer traffic), add a TURN relay in [`js/config.js`](js/config.js). You c
 - **Decline** your race when it runs out of steam: one token per region stays (still scoring),
   and you pick a fresh race next turn. Your new race may attack your old one.
 
-Balance was tuned with `test/sim.js`-style AI-vs-AI simulations (thousands of games): seat
-order, race and power win rates are all within roughly ±20% of average.
+Race and power token counts, costs, round counts and board sizes follow the base game.
 
 The map is generated fresh every game: an irregular island (Voronoi regions with hand-drawn,
-wobbly borders and a rugged coast) with 20 / 24 / 28 / 32 regions for 2 / 3 / 4 / 5 players
+wobbly borders and a rugged coast) with 23 / 30 / 39 / 48 regions for 2 / 3 / 4 / 5 players, as in the base game
 (`SIZES` in `js/engine.js`). Hover a race card to zoom it.
 
 The in-game *Rules* button has the same summary. Race and power tables are at the top of
@@ -77,7 +76,7 @@ The in-game *Rules* button has the same summary. Race and power tables are at th
 No build needed – open `index.html`, or serve the folder (`python3 -m http.server`).
 
 ```bash
-node test/sim.js   # plays 600 random full games through the rules engine, checks map invariants, and plays 480 all-AI games (every AI move must be legal; hard must beat normal must beat easy)
+node test/sim.js   # plays 600 random full games through the rules engine, checks map invariants, and plays 480 all-AI games (every AI move must be legal; easy must be clearly weakest)
 ```
 
 Layout: `js/engine.js` (rules, pure functions) · `js/ai.js` (computer players: `SWAI.decide(state, seat, level)` returns one legal action per call) · `js/net.js` (local / host / client sessions) ·

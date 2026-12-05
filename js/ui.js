@@ -485,8 +485,8 @@
   function showRules() {
     modal(`<h2>${ic('i-book')} How to play</h2>
       <ol class="rules">
-        <li><b>Goal:</b> have the most ${coin} coins when the last round ends (10 rounds for 2 players, down to 7 for 5).</li>
-        <li><b>Pick a race:</b> on your first turn (and after a decline) take one of the six race + power cards. The first is free; each further card costs 1 ${coin} per card you skip, and those coins go on the skipped cards. Coins on a card are yours if you take it. You start with 5 coins, +1 for each player who comes after you in turn order (they get the last word in the final round).</li>
+        <li><b>Goal:</b> have the most ${coin} coins when the last round ends (10 rounds for 2–3 players, 9 for 4, 8 for 5).</li>
+        <li><b>Pick a race:</b> on your first turn (and after a decline) take one of the six race + power cards. The first is free; each further card costs 1 ${coin} per card you skip, and those coins go on the skipped cards. Coins on a card are yours if you take it. Everyone starts with 5.</li>
         <li><b>Conquer:</b> spend tokens from your hand. A region costs <b>2 tokens</b>, +1 per token already there, +1 for a Mountain, +1 for a Lost Tribe ${ic('i-tribe')}. Your first conquest must be on the <b>map edge</b>; after that, regions must touch one you hold. You can't enter Water. You may attack your own declined regions to make room.</li>
         <li><b>Reinforcement die ${ic('i-die')}:</b> once per turn, as your <b>last</b> conquest, if you're short on tokens (but have at least 1) you may roll (0, 0, 0, 1, 2 or 3) to reduce the cost. Win or lose, your conquering then ends. (Berserk may roll before every conquest.)</li>
         <li><b>Defeated?</b> Lose a region and you discard 1 token there (Elves lose none); the rest are put back onto your other regions at the end of that player's turn.</li>
