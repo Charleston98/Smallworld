@@ -595,6 +595,7 @@
     const s = session.state;
     if (!s || s.phase !== 'play' || s.cur !== session.me) return;
     const me = session.me, p = s.players[me];
+    sanitizeMode(s);
     if (s.step === 'conquer' && ui.mode === 'bewitch') {
       const bi = SW.bewitchInfo(s, me, id);
       if (!bi.ok) return toast(bi.reason);
@@ -759,11 +760,23 @@
 
   /* ================================================================ render */
   let shownScreen = '';
+  /** a toggled-on power mode (Dragon, Bewitch, Fortress, Heroes, Encampments) must never outlive the turn, step or army it was
+   *  switched on for, or the player's clicks would keep being sent as that action instead of placing tokens */
+  function sanitizeMode(s) {
+    const me = session.me, key = `${s.cur}|${s.step}|${s.army}|${s.round}`;
+    if (key !== ui.key) { ui.key = key; ui.mode = null; }
+    if (!ui.mode) return;
+    const needs = { dragon: () => SW.hasPower(s, me, 'dragon'), bewitch: () => SW.hasRace(s, me, 'sorcerers'), fort: () => SW.hasPower(s, me, 'fortified'), hero: () => SW.hasPower(s, me, 'heroic'), camp: () => SW.hasPower(s, me, 'bivouacking') };
+    const stepOf = { dragon: 'conquer', bewitch: 'conquer', fort: 'redeploy', hero: 'redeploy', camp: 'redeploy' };
+    if (s.phase !== 'play' || s.cur !== me || s.step !== stepOf[ui.mode] || !(needs[ui.mode] && needs[ui.mode]())) ui.mode = null;
+  }
+
   function render() {
     if (!session) return;
     const screen = session.state ? 'game' : 'lobby';
     if (screen !== shownScreen) { shownScreen = screen; window.scrollTo(0, 0); view.k = 1; view.x = 0; view.y = 0; }
     if (!session.state) return lobby();
+    sanitizeMode(session.state);
     game(); applyView($app.querySelector('svg.board')); // any open dialog lives in #modal and is untouched by re-renders
   }
 
