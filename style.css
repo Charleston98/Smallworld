@@ -187,3 +187,11 @@ svg.board.zoomed { cursor: move; }
 
 .cardmodal { display: flex; justify-content: center; margin: .2rem 0 .8rem; zoom: 1.9; }
 .cardmodal button.sr-card { filter: none !important; transform: none !important; cursor: default; }
+
+/* computer opponents */
+.airow { display: flex; flex-wrap: wrap; gap: .7rem 1rem; align-items: flex-end; }
+.airow label { display: flex; flex-direction: column; gap: 2px; }
+.airow select, .aibar select { font: inherit; padding: .35rem .5rem; border-radius: 6px; border: 2px solid var(--ink); background: #f3e8c9; color: var(--ink); }
+.aibar { justify-content: center; margin-bottom: .6rem; }
+.seat .sr-btn.link { margin-left: auto; }
+.seat .sr-btn.link { color: var(--crimson); text-decoration: underline; background: none; border: 0; box-shadow: none; min-height: 0; padding: 0 .3rem; font-size: .8rem; }

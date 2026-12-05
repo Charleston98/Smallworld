@@ -70,6 +70,16 @@
       </div>
       ${sh && sh.state && sh.state.phase === 'play' ? `<div class="sr-panel"><h2>Game in progress</h2><p>You were hosting room <b>${esc(sh.code)}</b>. Friends can rejoin once you resume.</p><button class="sr-btn" id="resumeHost">Resume hosting</button> <button class="sr-btn link" id="dropHost">Discard</button></div>` : ''}
       ${sc && !room ? `<div class="sr-panel"><h2>Rejoin a game</h2><p>Room <b>${esc(sc.code)}</b> as <b>${esc(sc.name)}</b>.</p><button class="sr-btn" id="rejoin">Rejoin</button> <button class="sr-btn link" id="dropClient">Forget</button></div>` : ''}
+      <div class="sr-panel">
+        <h2>${ic('i-helm')} Play against the computer</h2>
+        <div class="airow">
+          <label class="small">Opponents
+            <select id="aiN">${[1, 2, 3, 4].map((n) => `<option value="${n}" ${n === 2 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+          <label class="small">Difficulty
+            <select id="aiLevel"><option value="easy">Squire (easy)</option><option value="normal" selected>Knight (normal)</option><option value="hard">Warlord (hard)</option></select></label>
+          <button class="sr-btn big" id="vsAI">Play now</button>
+        </div>
+      </div>
       <div class="grid2">
         <div class="sr-panel">
           <h2>${ic('i-flag')} Host an online game</h2>
@@ -111,6 +121,12 @@
       if (names.length < 2) return toast('Enter at least two player names.');
       start(Net.createLocal(names));
     };
+    $('#vsAI').onclick = () => {
+      const n = getName(); if (!n) return;
+      const cnt = +$('#aiN').value, level = $('#aiLevel').value, names = [n], used = [n];
+      for (let i = 0; i < cnt; i++) { let nm; do { nm = SWAI.NAMES[Math.floor(Math.random() * SWAI.NAMES.length)]; } while (used.includes(nm)); used.push(nm); names.push(nm); }
+      start(Net.createLocal(names, { ai: names.map((_, i) => i > 0), level }));
+    };
     $('#rules').onclick = showRules;
     if (sh && $('#resumeHost')) {
       $('#resumeHost').onclick = () => start(Net.createHost(sh.seats[0].name, true));
@@ -131,6 +147,7 @@
     s.onError = (m) => toast(m);
     s.onStatus = () => { const el = $('#status'); if (el) el.textContent = s.status; };
     render();
+    if (s.kick) s.kick();
   }
 
   /* ================================================================= lobby */
@@ -153,8 +170,9 @@
       </div>
       <div class="sr-panel">
         <h2>Players (${s.seats.length}/5)</h2>
-        ${s.seats.length ? s.seats.map((x, i) => `<div class="seat"><img src="${tokenImg(i)}" alt=""><b>${esc(x.name)}</b>${i === 0 ? '<span class="tag">host</span>' : ''}${i === s.me ? '<span class="tag you">you</span>' : ''}${x.connected ? '' : '<span class="tag off">disconnected</span>'}</div>`).join('') : '<p>Connecting…</p>'}
+        ${s.seats.length ? s.seats.map((x, i) => `<div class="seat"><img src="${tokenImg(i)}" alt=""><b>${esc(x.name)}</b>${i === 0 ? '<span class="tag">host</span>' : ''}${i === s.me ? '<span class="tag you">you</span>' : ''}${x.ai ? `<span class="tag">computer · ${esc(x.level || 'normal')}</span>${s.isHost ? `<button class="sr-btn link" data-rm="${i}">Remove</button>` : ''}` : ''}${x.connected ? '' : '<span class="tag off">disconnected</span>'}</div>`).join('') : '<p>Connecting…</p>'}
       </div>
+      ${s.isHost && s.seats.length < 5 ? `<div class="row aibar"><select id="aiLevel"><option value="easy">Squire (easy)</option><option value="normal" selected>Knight (normal)</option><option value="hard">Warlord (hard)</option></select><button class="sr-btn sr-btn--secondary" id="addAI">+ Add computer player</button></div>` : ''}
       <div class="row">
         ${s.isHost ? `<button class="sr-btn big" id="go" ${s.seats.filter((x) => x.connected).length < 2 ? 'disabled' : ''}>${ic('i-swords')} Start game</button>` : '<span class="muted">Waiting for the host to start…</span>'}
         <button class="sr-btn sr-btn--secondary" id="leave">Leave</button>
@@ -162,6 +180,8 @@
     </div>`;
     if (s.isHost) {
       $('#go').onclick = () => s.start();
+      if ($('#addAI')) $('#addAI').onclick = () => s.addAI($('#aiLevel').value);
+      document.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => s.removeSeat(+b.dataset.rm); });
       $('#copy').onclick = () => { (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast('Link copied!', true), () => toast('Select the link and copy it manually.')); };
     }
     $('#leave').onclick = () => { s.close(true); Net.forgetClient(); session = null; leaveToHome(); };
@@ -203,12 +223,13 @@
     const held = SW.heldRegions(s, i);
     const seat = session.seats[i];
     const you = !session.isLocal && i === session.me;
+    const isAi = !!(seat && seat.ai);
     const act = p.active;
     const onBoard = held.filter((r) => !r.declined).reduce((a, r) => a + r.tokens, 0);
     return `<div class="pcard ${i === s.cur && s.phase === 'play' ? 'cur' : ''}">
       <img class="ptok" src="${tokenImg(i)}" alt="">
       <div class="bd">
-        <div class="hd"><span>${esc(p.name)}</span>${you ? '<span class="tag you">you</span>' : ''}${seat && !seat.connected ? '<span class="tag off">offline</span>' : ''}<span class="coins">${coin} ${p.coins}</span></div>
+        <div class="hd"><span>${esc(p.name)}</span>${you ? '<span class="tag you">you</span>' : ''}${isAi ? '<span class="tag">computer</span>' : ''}${seat && !seat.connected ? '<span class="tag off">offline</span>' : ''}<span class="coins">${coin} ${p.coins}</span></div>
         <div class="rw">${act ? `${portrait(act.race, act.power)}${seal(act.power)}<span class="rt"><b>${esc(power(act.power).name)} ${esc(race(act.race).name)}</b><br>${onBoard} on map${p.hand ? `, ${p.hand} in hand` : ''}</span>` : '<i>no active race</i>'}</div>
         ${p.declined ? `<div class="rw dec">${portrait(p.declined.race, p.declined.power, 'ghost')} ${esc(race(p.declined.race).name)} in decline · ${held.filter((r) => r.declined).length} region(s)</div>` : ''}
       </div>

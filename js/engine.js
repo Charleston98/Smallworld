@@ -376,10 +376,16 @@
         log(s, `${p.name} takes ${race(c.race).name} ${power(c.power).name} (${p.hand} tokens)${i ? ` paying ${i}` : ''}${c.coins ? `, collecting ${c.coins}` : ''}.`);
         return OK;
       }
-      case 'startConquest':
+      case 'startConquest': {
         if (s.step !== 'choose') return fail('Not now.');
+        // pick up all but one token from every region you hold, ready to conquer with
+        let got = 0;
+        for (const r of activeRegions(s, pi)) { got += r.tokens - 1; r.tokens = 1; }
+        p.hand += got;
+        if (got) log(s, `${p.name} gathers ${got} token${got === 1 ? '' : 's'} from the map.`);
         s.step = 'conquer';
         return OK;
+      }
       case 'decline':
         if (s.step === 'choose' || (s.step === 'redeploy' && hasPower(s, pi, 'stout'))) {
           decline(s, pi);

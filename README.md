@@ -32,6 +32,7 @@ Send that link to your friends. That's it.
   reload – it reconnects automatically). Host: the game is saved in your browser; press
   *Resume hosting* and friends reconnect to the same room code.
 - **One screen?** Use *Pass & play*.
+- **No friends handy?** *Play against the computer* (1–4 opponents; Squire / Knight / Warlord difficulty). As host you can also add computer players to an online room with *+ Add computer player*.
 
 ### How online play works
 
@@ -68,10 +69,10 @@ The in-game *Rules* button has the same summary. Race and power tables are at th
 No build needed – open `index.html`, or serve the folder (`python3 -m http.server`).
 
 ```bash
-node test/sim.js   # plays 600 random full games through the rules engine and checks invariants
+node test/sim.js   # plays 600 random full games through the rules engine, checks map invariants, and plays 480 all-AI games (every AI move must be legal; hard must beat normal must beat easy)
 ```
 
-Layout: `js/engine.js` (rules, pure functions) · `js/net.js` (local / host / client sessions) ·
+Layout: `js/engine.js` (rules, pure functions) · `js/ai.js` (computer players: `SWAI.decide(state, seat, level)` returns one legal action per call) · `js/net.js` (local / host / client sessions) ·
 `js/ui.js` (rendering & input) · `js/sprite.js` (inline icon sprite) · `style.css` ·
 `assets/art/` (the art kit: logos, icons, terrain textures, tokens, 9-slice UI chrome and a
 `preview.html` contact sheet; see its README) · `assets/art-src/` (the Python generators that

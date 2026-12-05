@@ -1,0 +1,134 @@
+/* Small Realms – computer players.
+ * SWAI.decide(state, playerIndex, level) returns ONE action for the current step (the same
+ * action objects a human would send), so the host just calls it repeatedly with a short delay.
+ * Levels: 'easy' (sloppy, forgets to decline), 'normal', 'hard' (sharper valuations, defends, declines at the right time). */
+(function (root) {
+  'use strict';
+  const SW = root.SW || (typeof require !== 'undefined' ? require('./engine.js') : null);
+
+  const NOISE = { easy: 2.6, normal: 0.9, hard: 0.15 };
+  const rnd = () => Math.random();
+
+  // how much further a race / power stretches its tokens (fraction of extra conquests)
+  const STRETCH = {
+    race: { halflings: 0.15, giants: 0.15, tritons: 0.15, skeletons: 0.2, elves: 0.12, ghouls: 0.08, trolls: 0.1 },
+    power: { commando: 0.4, flying: 0.3, berserk: 0.2, mounted: 0.15, seafaring: 0.2, stout: 0.05 },
+  };
+  // fraction of regions that earn an extra coin (rough, terrain is ~1/6 of the map)
+  const BONUS = {
+    race: { humans: 0.17, dwarves: 0.17, orcs: 0.4, wizards: 0.08 },
+    power: { forest: 0.17, hill: 0.17, swamp: 0.17, merchant: 1, pillaging: 0.4 },
+  };
+  const FLAT = { alchemist: 2, wealthy: 2.4 };
+
+  const turnsLeft = (s) => s.maxRounds - s.round + 1;
+
+  function comboValue(s, c, i, level) {
+    const T = SW.comboTokens(c);
+    const stretch = 1 + (STRETCH.race[c.race] || 0) + (STRETCH.power[c.power] || 0);
+    const E = (T * stretch) / 2.4; // regions it will probably hold
+    const per = E * (1 + (BONUS.race[c.race] || 0) + (BONUS.power[c.power] || 0)) + (FLAT[c.power] || 0);
+    const turns = Math.min(3, turnsLeft(s));
+    const v = per * turns + c.coins - i;
+    return v + (rnd() - 0.5) * 2 * NOISE[level];
+  }
+
+  function bestPick(s, pi, level) {
+    const p = s.players[pi];
+    let best = -1, bv = -Infinity;
+    s.combos.forEach((c, i) => {
+      if (p.coins < i) return;
+      const v = comboValue(s, c, i, level);
+      if (v > bv) { bv = v; best = i; }
+    });
+    return best < 0 ? 0 : best;
+  }
+
+  /** value of taking region r (higher is better) */
+  function regionValue(s, pi, r, info, level) {
+    const A = s.players[pi].active;
+    let v = 1; // the coin it scores every turn
+    if (r.owner !== null || r.tribe) { // occupied: orcs / pillaging pay out
+      if (A.race === 'orcs') v += 1;
+      if (A.power === 'pillaging') v += 1;
+    }
+    if (r.tribe) v += 0.3;
+    if (A.race === 'humans' && r.terrain === 'farmland') v += 1;
+    if (A.race === 'dwarves' && r.terrain === 'mountain') v += 1;
+    if (A.race === 'wizards' && r.magic) v += 1.5;
+    if (A.power === 'forest' && r.terrain === 'forest') v += 1;
+    if (A.power === 'hill' && r.terrain === 'hill') v += 1;
+    if (A.power === 'swamp' && r.terrain === 'swamp') v += 1;
+    if (r.owner !== null && r.owner !== pi) v += r.declined ? 0.2 : 0.8; // hurting a rival is a coin swing
+    if (level === 'hard') { // keep a path open: prefer regions with plenty of unowned neighbours
+      v += 0.15 * r.nbrs.filter((n) => s.regions[n].owner === null && s.regions[n].terrain !== 'water').length;
+    }
+    return v;
+  }
+
+  function conquerOptions(s, pi, level) {
+    const p = s.players[pi];
+    return s.regions
+      .map((r) => ({ r, info: SW.conquerInfo(s, pi, r.id) }))
+      .filter((o) => o.info.ok)
+      .map((o) => ({ ...o, score: regionValue(s, pi, o.r, o.info, level) * 2 - o.info.cost + (rnd() - 0.5) * 2 * NOISE[level] * 0.5 }))
+      .sort((a, b) => b.score - a.score);
+  }
+
+  const gatherable = (s, pi) => SW.activeRegions(s, pi).reduce((a, r) => a + r.tokens - 1, 0);
+
+  function threat(s, pi, r) { // how many rivals' active regions touch this one
+    return r.nbrs.filter((n) => { const o = s.regions[n]; return o.owner !== null && o.owner !== pi && !o.declined; }).length;
+  }
+
+  function decide(s, pi, level) {
+    level = NOISE[level] !== undefined ? level : 'normal';
+    const p = s.players[pi];
+
+    if (s.step === 'pick') return { type: 'pick', index: bestPick(s, pi, level) };
+
+    if (s.step === 'choose') {
+      // an existing race: keep conquering, or abandon it when it has run out of steam
+      const pool = gatherable(s, pi);
+      const opts = conquerOptions(s, pi, level).filter((o) => o.info.cost <= pool + 2);
+      const held = SW.activeRegions(s, pi).length;
+      const stuck = !opts.length;
+      const wantDecline = level === 'easy' ? stuck && held > 0 && rnd() < 0.4
+        : stuck && held > 0 && turnsLeft(s) >= 2 || (level === 'hard' && turnsLeft(s) >= 3 && held >= 3 && pool <= 2 && opts.length < 2);
+      return { type: wantDecline ? 'decline' : 'startConquest' };
+    }
+
+    if (s.step === 'conquer') {
+      const opts = conquerOptions(s, pi, level);
+      const afford = opts.filter((o) => o.info.cost <= p.hand);
+      if (afford.length) return { type: 'conquer', region: afford[0].r.id };
+      // can't pay for anything: the die costs nothing when it fails, so roll for the cheapest shortfall
+      const rollable = opts.filter((o) => SW.canRoll(s, pi, o.info.cost) && o.info.cost - p.hand <= 3)
+        .sort((a, b) => (a.info.cost - p.hand) - (b.info.cost - p.hand) || b.score - a.score);
+      if (rollable.length && (level !== 'easy' || rnd() < 0.7)) return { type: 'conquer', region: rollable[0].r.id, roll: true };
+      return { type: 'doneConquest' };
+    }
+
+    if (s.step === 'redeploy') {
+      const mine = SW.activeRegions(s, pi);
+      if (p.hand > 0 && mine.length) {
+        let target;
+        if (level === 'easy') target = mine[Math.floor(rnd() * mine.length)];
+        else {
+          // reinforce the most exposed region that is thinnest
+          target = mine.slice().sort((a, b) => (threat(s, pi, b) - threat(s, pi, a)) || (a.tokens - b.tokens))[0];
+          if (!threat(s, pi, target)) target = mine.slice().sort((a, b) => a.tokens - b.tokens)[0];
+        }
+        const exposed = mine.filter((r) => threat(s, pi, r) > 0).length || 1;
+        return { type: 'place', region: target.id, count: Math.max(1, Math.ceil(p.hand / Math.min(2, exposed))) };
+      }
+      if (SW.hasPower(s, pi, 'stout') && level === 'hard' && turnsLeft(s) >= 3 && mine.length >= 6) return { type: 'decline' };
+      return { type: 'endTurn' };
+    }
+    return null;
+  }
+
+  const api = { decide, LEVELS: ['easy', 'normal', 'hard'], NAMES: ['Mordred', 'Isolde', 'Bran', 'Gwen', 'Ulric', 'Maud', 'Osric', 'Edda'] };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.SWAI = api;
+})(typeof window !== 'undefined' ? window : globalThis);

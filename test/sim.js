@@ -125,3 +125,30 @@ console.log('Targeted checks passed.');
   }
   console.log(`Map checks passed on ${maps} maps. Region area ${Math.round(minA)}–${Math.round(maxA)}, max ${maxVerts} vertices, avg ${(100 * borders / maps).toFixed(0)}% of regions on the coast.`);
 }
+
+// Computer players: every action they choose must be legal, and stronger levels should win more
+{
+  const AI = require('../js/ai.js');
+  function aiGame(levels) {
+    const s = SW.newGame(levels.map((l, i) => l + i));
+    let guard = 0;
+    while (s.phase === 'play') {
+      if (++guard > 3000) throw new Error('AI game stuck');
+      const pi = s.cur, a = AI.decide(s, pi, levels[pi]);
+      const r = SW.apply(s, pi, a);
+      assert(r.ok, `AI (${levels[pi]}) chose illegal action ${JSON.stringify(a)}: ${r.error} (step ${s.step})`);
+      checkInvariants(s);
+    }
+    return s;
+  }
+  const wins = { easy: 0, normal: 0, hard: 0 }; let played = 0;
+  for (let g = 0; g < 120; g++) {
+    for (const n of [2, 3, 4, 5]) {
+      const lv = Array.from({ length: n }, (_, i) => AI.LEVELS[(i + g) % 3]);
+      const s = aiGame(lv);
+      s.winners.forEach((w) => { wins[lv[w]] += 1 / s.winners.length; }); played++;
+    }
+  }
+  console.log(`AI games OK (${played}). Wins in mixed games – easy ${wins.easy.toFixed(0)}, normal ${wins.normal.toFixed(0)}, hard ${wins.hard.toFixed(0)}.`);
+  assert(wins.hard > wins.normal && wins.normal > wins.easy, 'AI levels should rank hard > normal > easy');
+}

@@ -23,21 +23,73 @@
   const readLS = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   const noop = () => {};
 
+
+  /* ---------------------------------------------------- computer players
+   * Seats flagged `ai` are played by SWAI. After every state change the owner of the game
+   * (local device or host) calls pump(); it plays one AI action after a short pause, then
+   * re-arms itself, so a whole AI turn plays out step by step where everyone can watch. */
+  function makePump(S, afterAction) {
+    let timer = null;
+    const stop = () => { clearTimeout(timer); timer = null; };
+    function pump() {
+      if (timer || !S.state || S.state.phase !== 'play' || S.__closed) return;
+      const seat = S.seats[S.state.cur];
+      if (!seat || !seat.ai || !root.SWAI) return;
+      const step = S.state.step;
+      const delay = step === 'pick' ? 1300 : step === 'redeploy' ? 450 : step === 'conquer' ? 800 : 700;
+      timer = setTimeout(() => {
+        timer = null;
+        const s = S.state;
+        if (!s || s.phase !== 'play' || S.__closed) return;
+        const pi = s.cur, st = S.seats[pi];
+        if (!st || !st.ai) return;
+        const a = root.SWAI.decide(s, pi, st.level || 'normal');
+        const r = a && SW.apply(s, pi, a);
+        if (!r || !r.ok) { // should never happen; don't freeze the game
+          const fix = SW.apply(s, pi, s.step === 'redeploy' ? { type: 'endTurn' } : s.step === 'conquer' ? { type: 'doneConquest' } : { type: 'pick', index: 0 });
+          if (!fix.ok) return;
+        }
+        afterAction();
+      }, delay);
+    }
+    return { pump, stop };
+  }
+  const AI_NAMES = () => (root.SWAI ? root.SWAI.NAMES : ['Mordred', 'Isolde', 'Bran', 'Gwen']);
+  function uniqueAiName(seats) {
+    const names = AI_NAMES().filter((x) => !seats.some((s) => s.name.toLowerCase() === x.toLowerCase()));
+    const base = names.length ? names[Math.floor(Math.random() * names.length)] : 'Bot';
+    let n = base, k = 2;
+    while (seats.some((s) => s.name.toLowerCase() === n.toLowerCase())) n = base + ' ' + k++;
+    return n;
+  }
+
   /* ------------------------------------------------------------- local */
-  function createLocal(names) {
+  // opts.ai: array of booleans (which names are computers), opts.level: 'easy' | 'normal' | 'hard'
+  function createLocal(names, opts) {
+    opts = opts || {};
     const S = {
       isLocal: true, isHost: true, status: 'Pass & play', state: SW.newGame(names),
-      seats: names.map((name) => ({ name, connected: true })),
+      seats: names.map((name, i) => ({ name, connected: true, ai: !!(opts.ai && opts.ai[i]), level: opts.level || 'normal' })),
       onUpdate: noop, onError: noop, onStatus: noop,
-      get me() { return S.state.cur; },
+      // the screen shows whoever is a human: the current player, or the first human while a computer plays
+      get me() {
+        const c = S.state.cur;
+        if (!S.seats[c].ai) return c;
+        const h = S.seats.findIndex((x) => !x.ai);
+        return h < 0 ? c : h;
+      },
       act(a) {
-        const r = SW.apply(S.state, S.state.cur, a);
+        const cur = S.state.cur;
+        if (S.seats[cur].ai) return { ok: false, error: "It's the computer's turn." };
+        const r = SW.apply(S.state, cur, a);
         if (!r.ok) S.onError(r.error);
-        S.onUpdate();
+        S.onUpdate(); P.pump();
         return r;
       },
-      close() {},
+      close() { S.__closed = true; P.stop(); },
     };
+    const P = makePump(S, () => { S.onUpdate(); P.pump(); });
+    S.kick = () => P.pump();
     return S;
   }
 
@@ -49,7 +101,7 @@
       code: saved ? saved.code : mkCode(),
       state: saved ? saved.state : null,
       seats: saved
-        ? saved.seats.map((x, i) => ({ name: x.name, secret: x.secret, connected: i === 0 }))
+        ? saved.seats.map((x, i) => ({ name: x.name, secret: x.secret, ai: !!x.ai, level: x.level, connected: i === 0 || !!x.ai }))
         : [{ name, secret: mkSecret(), connected: true }],
       onUpdate: noop, onError: noop, onStatus: noop,
     };
@@ -57,11 +109,11 @@
     let peer = null, tries = 0, closed = false;
 
     const setStatus = (m) => { S.status = m; S.onStatus(m); };
-    const pub = () => S.seats.map((x) => ({ name: x.name, connected: x.connected }));
+    const pub = () => S.seats.map((x) => ({ name: x.name, connected: x.connected, ai: !!x.ai, level: x.level }));
     const persist = () => {
       try {
         localStorage.setItem(LS_HOST, JSON.stringify({
-          code: S.code, state: S.state, seats: S.seats.map((x) => ({ name: x.name, secret: x.secret })),
+          code: S.code, state: S.state, seats: S.seats.map((x) => ({ name: x.name, secret: x.secret, ai: !!x.ai, level: x.level })),
         }));
       } catch (e) { /* storage full / disabled */ }
     };
@@ -70,7 +122,9 @@
       conns.forEach((c) => { if (c.open) c.send(msg); });
       persist();
       S.onUpdate();
+      P.pump();
     }
+    const P = makePump(S, () => broadcast());
 
     function open() {
       if (closed) return;
@@ -168,8 +222,20 @@
       conns.forEach((c, i) => { if (c.open) c.send({ t: 'welcome', you: i, code: S.code }); });
       broadcast();
     };
+    S.addAI = (level) => {
+      if (S.state) return;
+      if (S.seats.length >= 5) return S.onError('The room is full (5 players max).');
+      S.seats.push({ name: uniqueAiName(S.seats), ai: true, level: level || 'normal', connected: true });
+      broadcast();
+    };
+    S.removeSeat = (i) => {
+      if (S.state || !S.seats[i] || !S.seats[i].ai) return;
+      S.seats.splice(i, 1);
+      broadcast();
+    };
+    S.kick = () => P.pump();
     S.close = (forget) => {
-      closed = true;
+      closed = true; S.__closed = true; P.stop();
       try { peer && peer.destroy(); } catch (e) { /* ignore */ }
       if (forget) { try { localStorage.removeItem(LS_HOST); } catch (e) { /* ignore */ } }
     };
