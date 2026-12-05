@@ -406,10 +406,8 @@
         <div class="row"><button class="sr-btn sr-btn--secondary" id="rules">${ic('i-book')} Rules</button><button class="sr-btn sr-btn--secondary" id="leave">Leave</button></div>
       </div>
       <div class="main">
-        ${picking && !canHover
-          ? `<div class="combos">${s.combos.map((c, i) => comboHTML(c, i, s, true)).join('')}</div>`
-          : `<div class="combos chips">${s.combos.map((c, i) => chipHTML(c, i, s, picking)).join('')}</div>`}
-        <div class="sr-frame"><div class="boardwrap">${boardHTML(s, myTurn)}</div></div>
+        <div class="combos chips">${s.combos.map((c, i) => chipHTML(c, i, s, picking)).join('')}</div>
+        <div class="sr-frame"><div class="boardwrap">${boardHTML(s, myTurn)}</div><div class="zoomctl"><button class="sr-btn sr-btn--secondary" data-zoom="in" aria-label="Zoom in">+</button><button class="sr-btn sr-btn--secondary" data-zoom="out" aria-label="Zoom out">−</button><button class="sr-btn sr-btn--secondary" data-zoom="reset" aria-label="Fit map">⤢</button></div></div>
         <div class="actionbar" style="--c:${s.players[s.cur].color}">${actionBarHTML(s, myTurn)}</div>
       </div>
       <div class="side">
@@ -543,9 +541,17 @@
   $app.addEventListener('click', (e) => {
     if (pressed) { pressed = false; return; }
     if (!session || !session.state) return;
+    const zb = e.target.closest('[data-zoom]');
+    if (zb) { const sv = $app.querySelector('svg.board'); if (sv) { const r = sv.getBoundingClientRect(); const z = zb.dataset.zoom; if (z === 'reset') { view.k = 1; view.x = 0; view.y = 0; applyView(sv); } else zoomAt(sv, r.left + r.width / 2, r.top + r.height / 2, z === 'in' ? 1.5 : 1 / 1.5); } return; }
+    if (dragged) { dragged = false; return; }
     const hex = e.target.closest('[data-r]');
     if (hex) return onRegion(+hex.dataset.r, e);
     const pick = e.target.closest('[data-pick]');
+    if (pick && !canHover) {          // touch: show the full card first, then confirm
+      const st = session.state, idx = +pick.dataset.pick, ok = pick.classList.contains('pickable');
+      return modal(`<div class="cardmodal">${comboHTML(st.combos[idx], idx, st, false)}</div>`,
+        ok ? [{ label: 'Back' }, { label: 'Take this one', cls: 'primary', fn: () => session.act({ type: 'pick', index: idx }) }] : [{ label: 'Close' }]);
+    }
     if (pick && pick.classList.contains('pickable')) return session.act({ type: 'pick', index: +pick.dataset.pick });
     const btn = e.target.closest('[data-act]');
     if (!btn) return;
@@ -574,14 +580,74 @@
     onRegion(+hex.dataset.r, e);
   });
 
+
+  /* ---- map pan / zoom (pinch, drag, wheel, buttons): edits the SVG viewBox ---- */
+  const view = { k: 1, x: 0, y: 0 };
+  let dragged = false;
+  function baseVB() { return session.state.vb; }
+  function applyView(sv) {
+    if (!sv || !session || !session.state) return;
+    const [vx, vy, vw, vh] = baseVB();
+    view.k = Math.min(5, Math.max(1, view.k));
+    const w = vw / view.k, h = vh / view.k;
+    view.x = Math.min(vw - w + vw * 0.1, Math.max(-vw * 0.1, view.x));
+    view.y = Math.min(vh - h + vh * 0.1, Math.max(-vh * 0.1, view.y));
+    sv.setAttribute('viewBox', `${vx + view.x} ${vy + view.y} ${w} ${h}`);
+    sv.classList.toggle('zoomed', view.k > 1.01);
+  }
+  function zoomAt(sv, cx, cy, f) {
+    const m = sv.getScreenCTM(); if (!m) return;
+    const pt = sv.createSVGPoint(); pt.x = cx; pt.y = cy;
+    const p = pt.matrixTransform(m.inverse());             // svg coords under the focus point
+    const [vx, vy] = baseVB();
+    const k0 = view.k; view.k = Math.min(5, Math.max(1, k0 * f));
+    const r = k0 / view.k;                                  // keep p fixed on screen
+    view.x = p.x - vx - (p.x - vx - view.x) * r; view.y = p.y - vy - (p.y - vy - view.y) * r;
+    applyView(sv);
+  }
+  {
+    const ptrs = new Map(); let last = null, startPt = null;
+    const svgOf = (e) => e.target.closest && e.target.closest('svg.board');
+    $app.addEventListener('pointerdown', (e) => {
+      const sv = svgOf(e); if (!sv) return;
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      startPt = { x: e.clientX, y: e.clientY }; last = null; dragged = false;
+    });
+    $app.addEventListener('pointermove', (e) => {
+      if (!ptrs.has(e.pointerId)) return;
+      const sv = $app.querySelector('svg.board'); if (!sv) return;
+      const prev = ptrs.get(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (ptrs.size === 2) {
+        const [a, b] = [...ptrs.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y), c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        if (last) { zoomAt(sv, c.x, c.y, d / last.d); panBy(sv, c.x - last.c.x, c.y - last.c.y); }
+        last = { d, c }; dragged = true; return;
+      }
+      if (ptrs.size === 1 && view.k > 1.01) {
+        if (!dragged && Math.hypot(e.clientX - startPt.x, e.clientY - startPt.y) < 7) return;
+        dragged = true; panBy(sv, e.clientX - prev.x, e.clientY - prev.y);
+      }
+    });
+    const up = (e) => { ptrs.delete(e.pointerId); last = null; if (!ptrs.size) setTimeout(() => { dragged = false; }, 0); };
+    $app.addEventListener('pointerup', up); $app.addEventListener('pointercancel', up);
+    function panBy(sv, dx, dy) {
+      const m = sv.getScreenCTM(); if (!m) return;
+      view.x -= dx / m.a; view.y -= dy / m.d; applyView(sv);
+    }
+    $app.addEventListener('wheel', (e) => {
+      const sv = svgOf(e); if (!sv) return;
+      e.preventDefault(); zoomAt(sv, e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015));
+    }, { passive: false });
+  }
+
   /* ================================================================ render */
   let shownScreen = '';
   function render() {
     if (!session) return;
     const screen = session.state ? 'game' : 'lobby';
-    if (screen !== shownScreen) { shownScreen = screen; window.scrollTo(0, 0); }
+    if (screen !== shownScreen) { shownScreen = screen; window.scrollTo(0, 0); view.k = 1; view.x = 0; view.y = 0; }
     if (!session.state) return lobby();
-    game(); // any open dialog lives in #modal and is untouched by re-renders
+    game(); applyView($app.querySelector('svg.board')); // any open dialog lives in #modal and is untouched by re-renders
   }
 
   home();
