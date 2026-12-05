@@ -91,3 +91,7 @@ rebuild `js/sprite.js` from it (it is just `sprite.svg` wrapped in a script that
 
 The host validates every action with the same engine, so clients can't cheat their way around
 the rules (they could still peek at the full state in dev tools – this is a game for friends).
+
+## Full race & power roster
+
+All 14 races (including Amazons, Dwarves with Mines, Ghouls, Sorcerers) and all 20 powers (Bivouacking, Diplomat, Dragon Master, Fortified, Heroic, Spirit, Underworld and the rest) are implemented. Ghouls stay active in decline as a second army that acts first each turn. The extra artwork for these (`assets/art/sprite-extra.svg`, built by `assets/art-src/extra.py`) is placeholder and can be swapped for Claude Design art later.

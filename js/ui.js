@@ -9,7 +9,7 @@
   const ART = 'assets/art/';
 
   let session = null;
-  const ui = { placeAll: false, useDie: false, overShown: false };
+  const ui = { placeAll: false, useDie: false, overShown: false, mode: null, key: '' };
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = (sel, root) => (root || document).querySelector(sel);
@@ -225,13 +225,15 @@
     const you = !session.isLocal && i === session.me;
     const isAi = !!(seat && seat.ai);
     const act = p.active;
-    const onBoard = held.filter((r) => !r.declined).reduce((a, r) => a + r.tokens, 0);
+    const onBoard = held.filter((r) => !r.declined && !r.ghoul).reduce((a, r) => a + r.tokens, 0);
     return `<div class="pcard ${i === s.cur && s.phase === 'play' ? 'cur' : ''}">
       <img class="ptok" src="${tokenImg(i)}" alt="">
       <div class="bd">
         <div class="hd"><span>${esc(p.name)}</span>${you ? '<span class="tag you">you</span>' : ''}${isAi ? '<span class="tag">computer</span>' : ''}${seat && !seat.connected ? '<span class="tag off">offline</span>' : ''}<span class="coins">${coin} ${p.coins}</span></div>
         <div class="rw">${act ? `${portrait(act.race, act.power)}${seal(act.power)}<span class="rt"><b>${esc(power(act.power).name)} ${esc(race(act.race).name)}</b><br>${onBoard} on map${p.hand ? `, ${p.hand} in hand` : ''}</span>` : '<i>no active race</i>'}</div>
-        ${p.declined ? `<div class="rw dec">${portrait(p.declined.race, p.declined.power, 'ghost')} ${esc(race(p.declined.race).name)} in decline · ${held.filter((r) => r.declined).length} region(s)</div>` : ''}
+        ${p.ghoul ? `<div class="rw dec">${portrait(p.ghoul.race, p.ghoul.power)} Ghouls stay active · ${held.filter((r) => r.ghoul).length} region(s)</div>` : ''}
+        ${p.spirit ? `<div class="rw dec">${portrait(p.spirit.race, p.spirit.power, 'ghost')} ${esc(race(p.spirit.race).name)} (spirit) · ${held.filter((r) => r.spirit).length} region(s)</div>` : ''}
+        ${p.declined ? `<div class="rw dec">${portrait(p.declined.race, p.declined.power, 'ghost')} ${esc(race(p.declined.race).name)} in decline · ${held.filter((r) => r.declined && !r.spirit).length} region(s)</div>` : ''}
       </div>
     </div>`;
   }
@@ -347,29 +349,39 @@
       const T = TERRAIN[r.terrain];
       let cls = 'hex', badge = '', tip = `${T.label}${r.magic ? ' · magic source' : ''}${r.border ? ' · coast' : ''}`;
       if (r.tribe) tip += ' · lost tribe';
-      if (r.burrow && r.owner !== null) tip += ' · halfling burrow (cannot be attacked)';
+      if (r.mine) tip += ' · mine';
+      if (r.cavern) tip += ' · cavern';
+      if (r.owner !== null) {
+        const flags = [r.burrow && 'halfling burrow (cannot be attacked)', r.hero && 'Hero (cannot be attacked)', r.dragon && 'guarded by a Dragon', r.fort && 'fortress', r.camp && 'encampment', r.ghoul && 'Ghoul army', r.spirit && 'Spirit'].filter(Boolean);
+        if (flags.length) tip += ' · ' + flags.join(' · ');
+      }
       if (r.owner !== null) {
         const o = s.players[r.owner];
         tip += ` — ${o.name}: ${r.tokens} ${r.declined ? 'declined ' : ''}token${r.tokens > 1 ? 's' : ''}`;
       }
       let hot = false;
-      if (myTurn && s.step === 'conquer') {
+      if (myTurn && s.step === 'conquer' && ui.mode === 'bewitch') {
+        const bi = SW.bewitchInfo(s, me, r.id);
+        if (bi.ok) { cls += ' afford'; hot = true; badge = `<g class="cost"><circle cx="${r.x}" cy="${r.y + 31}" r="9.5"/><text x="${r.x}" y="${r.y + 31.5}">1</text></g>`; }
+      } else if (myTurn && s.step === 'conquer') {
         const info = SW.conquerInfo(s, me, r.id);
-        if (info.ok) {
+        if (info.ok && ui.mode === 'dragon') {
+          if (myP.hand >= 1) { cls += ' afford'; hot = true; badge = `<g class="cost"><circle cx="${r.x}" cy="${r.y + 31}" r="9.5"/><text x="${r.x}" y="${r.y + 31.5}">1</text></g>`; }
+        } else if (info.ok) {
           const afford = myP.hand >= info.cost;
           const roll = SW.canRoll(s, me, info.cost) && (myP.hand + 3 >= info.cost);
           if (afford || roll) { cls += afford ? ' afford' : ' roll'; hot = true; }
           tip += ` — costs ${info.cost}${afford ? '' : roll ? ' (needs the die)' : ' (too expensive)'}`;
           badge = `<g class="cost"><circle cx="${r.x}" cy="${r.y + 31}" r="9.5"/><text x="${r.x}" y="${r.y + 31.5}">${info.cost}</text></g>`;
         }
-      } else if (myTurn && s.step === 'redeploy' && r.owner === me && !r.declined) { cls += ' mine'; hot = true; }
+      } else if (myTurn && s.step === 'redeploy' && SW.activeRegions(s, me).includes(r)) { cls += ' mine'; hot = true; }
       let tok = '';
       if (r.owner !== null) {
         const o = s.players[r.owner];
-        const rc = r.declined ? o.declined : o.active;
+        const rc = r.ghoul ? o.ghoul : r.spirit ? o.spirit : r.declined ? o.declined : o.active;
         const x0 = r.x - tw / 2, y0 = r.y - th * 0.6;
         const k = tw / 64; // token art is drawn on a 64×72 grid
-        tok = `${r.burrow ? `<g class="burrow"><ellipse cx="${f1(r.x)}" cy="${f1(r.y + th * 0.42)}" rx="30" ry="9" fill="#2b1d12" opacity=".75"/><ellipse cx="${f1(r.x)}" cy="${f1(r.y + th * 0.42 - 1.5)}" rx="24" ry="6" fill="#120c07"/></g>` : ''}<g class="tok"><image href="${tokenImg(r.owner, r.declined)}" x="${f1(x0)}" y="${f1(y0)}" width="${tw}" height="${th}"/>
+        tok = `${r.burrow ? `<g class="burrow"><ellipse cx="${f1(r.x)}" cy="${f1(r.y + th * 0.42)}" rx="30" ry="9" fill="#2b1d12" opacity=".75"/><ellipse cx="${f1(r.x)}" cy="${f1(r.y + th * 0.42 - 1.5)}" rx="24" ry="6" fill="#120c07"/></g>` : ''}<g class="tok${r.ghoul ? ' ghoulish' : ''}"><image href="${tokenImg(r.owner, r.declined)}" x="${f1(x0)}" y="${f1(y0)}" width="${tw}" height="${th}"/>
           ${rc ? `<use class="${r.declined ? 'ghost' : ''}" href="#${portraitId(rc.race, rc.power)}" x="${f1(x0 + 15.5 * k)}" y="${f1(y0 + 15.5 * k)}" width="${f1(33 * k)}" height="${f1(33 * k)}"/>` : ''}
           ${rc && !r.declined ? `<use href="#pw-${rc.power}" x="${f1(x0 + 1.5 * k)}" y="${f1(y0 + 49.5 * k)}" width="${f1(21 * k)}" height="${f1(21 * k)}"/>` : ''}
           <text class="n" x="${(x0 + tw * 52 / 64).toFixed(1)}" y="${(y0 + th * 60 / 72 + 0.5).toFixed(1)}">${r.tokens}</text></g>`;
@@ -381,6 +393,10 @@
         <path class="land" d="${geo.paths[r.id]}" fill="url(#tex-${r.terrain})"/>
         <g class="decor">${decor}</g>
         ${r.magic ? `<image class="mag" href="${ART}marker-magic-big.svg" x="${f1(r.x + 10)}" y="${f1(r.y - 56)}" width="34" height="34"/>` : ''}
+        ${r.mine ? `<use class="flag" href="#mk-mine" x="${f1(r.x - 46)}" y="${f1(r.y - 52)}" width="32" height="32"/>` : ''}
+        ${r.cavern ? `<use class="flag" href="#mk-cavern" x="${f1(r.x - 46)}" y="${f1(r.y - 52)}" width="32" height="32"/>` : ''}
+        ${r.owner !== null && (r.hero || r.camp) ? `<use class="flag" href="#mk-${r.hero ? 'hero' : 'camp'}" x="${f1(r.x - 44)}" y="${f1(r.y + 2)}" width="28" height="28"/>` : ''}
+        ${r.owner !== null && (r.fort || r.dragon) ? `<use class="flag" href="#mk-${r.dragon ? 'dragon' : 'fort'}" x="${f1(r.x + 16)}" y="${f1(r.y + 2)}" width="28" height="28"/>` : ''}
         ${tok}${badge}</g>`;
       return { g, hot };
     });
@@ -401,26 +417,49 @@
     switch (s.step) {
       case 'pick':
         return `<div class="msg">${who}Pick a race &amp; power from the cards above. Skipping a card costs 1 ${coin} per slot (placed on the cards you skip). You have <b>${p.coins}</b> ${coin}.</div>`;
+      case 'ghouls': {
+        const pool = SW.ghoulRegions(s, me).reduce((t, r) => t + r.tokens - 1, 0) + p.hand;
+        return `<div class="msg">${who}Your <b>Ghouls</b> never lie down: they have <b>${pool}</b> tokens to spend. Rouse them for a round of conquest first, or leave them be?</div>
+          <button class="sr-btn" data-act="startGhouls">${ic('i-swords')} Rouse the Ghouls</button>
+          <button class="sr-btn sr-btn--secondary" data-act="skipGhouls">Leave them</button>`;
+      }
       case 'choose': {
         const a = p.active;
-        return `<div class="msg">${who}Keep conquering with your <b>${esc(race(a.race).name)}</b> (you pick up all but one token per region, <b>${SW.activeRegions(s, me).reduce((t, r) => t + r.tokens - 1, 0) + p.hand}</b> in all), or send them into decline and take a new race next turn?</div>
+        return `<div class="msg">${who}Keep conquering with your <b>${esc(race(a.race).name)}</b> (you pick up all but one token per region, <b>${SW.activeRegions(s, me).reduce((t, r) => t + r.tokens - 1, 0) + p.hand + (a.race === 'amazons' ? 4 : 0)}</b> in all), or send them into decline and take a new race next turn?</div>
           <button class="sr-btn" data-act="startConquest">${ic('i-swords')} Conquer</button>
           <button class="sr-btn sr-btn--secondary" data-act="decline">${ic('i-moon')} Go into decline</button>`;
       }
       case 'conquer': {
         const berserk = SW.hasPower(s, me, 'berserk');
-        return `<div class="msg">${who}Click a highlighted region to conquer it. <span class="muted small">Green = affordable, dashed orange = needs the die. The number is the token cost.</span>${roll}</div>
-          <span class="hand">${ic('i-helm')} ${p.hand} in hand</span>
+        const dragon = SW.hasPower(s, me, 'dragon') && !s.stats.dragon, witch = SW.hasRace(s, me, 'sorcerers') && !s.stats.bewitched;
+        const hint = ui.mode === 'dragon' ? 'Dragon: click any reachable region – it costs just 1 token.'
+          : ui.mode === 'bewitch' ? 'Bewitch: click an adjacent enemy region held by a single token.'
+          : 'Click a highlighted region to conquer it. <span class="muted small">Green = affordable, dashed orange = needs the die. The number is the token cost.</span>';
+        return `<div class="msg">${who}${s.army === 'ghoul' ? '<b>Ghouls:</b> ' : ''}${hint}${roll}</div>
+          <span class="hand">${ic('i-helm')} ${p.hand} in hand${p.extra ? ` (${p.extra} for conquest only)` : ''}</span>
+          ${dragon ? `<button data-act="mode:dragon" class="sr-btn sr-btn--secondary ${ui.mode === 'dragon' ? 'on' : ''}">${ic('p-dragon')} Dragon: ${ui.mode === 'dragon' ? 'ON' : 'off'}</button>` : ''}
+          ${witch ? `<button data-act="mode:bewitch" class="sr-btn sr-btn--secondary ${ui.mode === 'bewitch' ? 'on' : ''}">${ic('i-magic')} Bewitch: ${ui.mode === 'bewitch' ? 'ON' : 'off'}</button>` : ''}
           ${berserk ? `<button data-act="toggleDie" class="sr-btn sr-btn--secondary ${ui.useDie ? 'on' : ''}">${ic('p-berserk')} Berserk die: ${ui.useDie ? 'ON' : 'off'}</button>` : ''}
           <button class="sr-btn" data-act="doneConquest">Done conquering</button>`;
       }
       case 'redeploy': {
-        const stout = SW.hasPower(s, me, 'stout');
-        return `<div class="msg">${who}Redeploy: click your regions to add tokens (right-click or long-press removes one). All tokens must be placed.${roll}</div>
+        const main = s.army === 'main';
+        const stout = main && SW.hasPower(s, me, 'stout');
+        const cnt = (k) => s.regions.filter((r) => r[k] && r.owner === me).length;
+        const modeBtn = (m, icon, label) => `<button data-act="mode:${m}" class="sr-btn sr-btn--secondary ${ui.mode === m ? 'on' : ''}">${ic(icon)} ${label}</button>`;
+        const specials = !main ? '' : [
+          SW.hasPower(s, me, 'fortified') && !s.stats.fort ? modeBtn('fort', 'p-fortified', `Fortress (${cnt('fort')}/6)`) : '',
+          SW.hasPower(s, me, 'heroic') ? modeBtn('hero', 'p-heroic', `Heroes ${cnt('hero')}/2`) : '',
+          SW.hasPower(s, me, 'bivouacking') ? modeBtn('camp', 'p-bivouacking', `Encampments ${cnt('camp')}/5`) : '',
+          SW.hasPower(s, me, 'diplomat') && !s.stats.truce ? `<button data-act="truce" class="sr-btn sr-btn--secondary">${ic('p-diplomat')} Make peace…</button>` : '',
+        ].join('');
+        const modeHint = ui.mode === 'fort' ? ' Click one of your regions to build a fortress.' : ui.mode === 'hero' ? ' Click your regions to place or remove Heroes.' : ui.mode === 'camp' ? ' Click your regions to place or remove encampments.' : '';
+        return `<div class="msg">${who}${s.army === 'ghoul' ? '<b>Ghouls:</b> ' : ''}Redeploy: click your regions to add tokens (right-click or long-press removes one). All tokens must be placed.${modeHint}${roll}</div>
           <span class="hand">${ic('i-helm')} ${p.hand} to place</span>
+          ${specials}
           <button data-act="togglePlace" class="sr-btn sr-btn--secondary ${ui.placeAll ? 'on' : ''}">Place: ${ui.placeAll ? 'all' : '1 at a time'}</button>
           ${stout ? `<button class="sr-btn sr-btn--secondary" data-act="decline">${ic('p-stout')} Decline now</button>` : ''}
-          <button class="sr-btn" data-act="endTurn">${ic('i-flag')} End turn</button>`;
+          <button class="sr-btn" data-act="endTurn">${ic('i-flag')} ${s.army === 'ghoul' ? 'Done with the Ghouls' : 'End turn'}</button>`;
       }
     }
     return '';
@@ -545,6 +584,22 @@
     const s = session.state;
     if (!s || s.phase !== 'play' || s.cur !== session.me) return;
     const me = session.me, p = s.players[me];
+    if (s.step === 'conquer' && ui.mode === 'bewitch') {
+      const bi = SW.bewitchInfo(s, me, id);
+      if (!bi.ok) return toast(bi.reason);
+      ui.mode = null; return session.act({ type: 'bewitch', region: id });
+    }
+    if (s.step === 'conquer' && ui.mode === 'dragon') {
+      const di = SW.conquerInfo(s, me, id);
+      if (!di.ok) return toast(di.reason);
+      if (p.hand < 1) return toast('You need a token to ride with the Dragon.');
+      ui.mode = null; return session.act({ type: 'conquer', region: id, dragon: true });
+    }
+    if (s.step === 'redeploy' && ['fort', 'hero', 'camp'].includes(ui.mode)) {
+      if (!SW.activeRegions(s, me).includes(s.regions[id])) return;
+      const m = ui.mode; if (m === 'fort') ui.mode = null;
+      return session.act({ type: m, region: id });
+    }
     if (s.step === 'conquer') {
       const info = SW.conquerInfo(s, me, id);
       if (!info.ok) return toast(info.reason);
@@ -558,7 +613,7 @@
       ]);
     } else if (s.step === 'redeploy') {
       const r = s.regions[id];
-      if (r.owner !== me || r.declined) return;
+      if (!SW.activeRegions(s, me).includes(r)) return;
       if (ev && ev.type === 'contextmenu') return session.act({ type: 'pickup', region: id });
       if (p.hand < 1) return toast('No tokens left to place. Right-click a region to take one back.', true);
       session.act({ type: 'place', region: id, count: ui.placeAll || (ev && ev.shiftKey) ? p.hand : 1 });
@@ -594,6 +649,20 @@
     if (!btn) return;
     const a = btn.dataset.act;
     if (a === 'toggleDie') { ui.useDie = !ui.useDie; return render(); }
+    if (a.startsWith('mode:')) { const m = a.slice(5); ui.mode = ui.mode === m ? null : m; return render(); }
+    if (a === 'truce') {
+      const s = session.state;
+      const rivals = s.players.map((q, j) => ({ q, j })).filter(({ j }) => j !== session.me);
+      const ok = (j) => !s.stats.attacked.includes(j);
+      return modal(`<h2>${ic('p-diplomat')} Make peace</h2><p>Choose a rival you did not attack this turn. They cannot attack you until your next turn.</p><div class="row" id="truceList">${rivals.map(({ q, j }) => `<button class="sr-btn sr-btn--secondary" data-truce="${j}" ${ok(j) ? '' : 'disabled'}>${esc(q.name)}${ok(j) ? '' : ' (attacked)'}</button>`).join('')}</div>`, [{ label: 'Cancel' }]);
+      const base = $modal.onclick;
+      $modal.onclick = (e) => {
+        const b = e.target.closest('[data-truce]');
+        if (b && !b.disabled) { closeModal(); return session.act({ type: 'truce', target: +b.dataset.truce }); }
+        base(e);
+      };
+      return;
+    }
     if (a === 'togglePlace') { ui.placeAll = !ui.placeAll; return render(); }
     if (a === 'decline') {
       return modal(`<h2>${ic('i-moon')} Go into decline?</h2><p>One token stays on each of your regions (still scoring 1 ${coin} each turn) and your race stops conquering. Next turn you pick a fresh race.</p>`, [
