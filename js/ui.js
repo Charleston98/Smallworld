@@ -260,13 +260,27 @@
       const [icon, size, count] = DECOR[r.terrain], rand = prng(r.id * 7919 + 13);
       const inset = r.poly.map(([x, y]) => [r.x + (x - r.x) * 0.76, r.y + (y - r.y) * 0.76]);
       const xs = inset.map((p) => p[0]), ys = inset.map((p) => p[1]);
-      const placed = [];
-      for (let t = 0; t < 120 && placed.length < count; t++) {
+      // one hand-painted landmark per region, in the roomiest spot away from the token
+      const LS = 42; let land = null;
+      for (let t = 0; t < 80; t++) {
         const x = Math.min(...xs) + rand() * (Math.max(...xs) - Math.min(...xs)), y = Math.min(...ys) + rand() * (Math.max(...ys) - Math.min(...ys));
-        if (!inPoly(x, y, inset) || Math.hypot(x - r.x, y - r.y) < 34 || placed.some((p) => Math.hypot(p[0] - x, p[1] - y) < size * 1.15)) continue;
+        const d = Math.hypot(x - r.x, y - r.y - 6);
+        if (d < 28 || !inPoly(x, y, inset)) continue;
+        if (!land || d > land.d) land = { x, y, d };
+      }
+      const placed = [];
+      if (land) {
+        const v = 1 + (r.id * 7 + hash(r.terrain)) % 3;
+        geo.decor.push({ r: r.id, img: `${ART}region-${r.terrain}-${v}.svg`, size: LS, x: f1(land.x - LS / 2), y: f1(land.y - LS * 0.62) });
+        placed.push([land.x, land.y]);
+      }
+      const nSmall = Math.max(2, Math.round(count * 0.6));
+      for (let t = 0; t < 120 && placed.length < nSmall + (land ? 1 : 0); t++) {
+        const x = Math.min(...xs) + rand() * (Math.max(...xs) - Math.min(...xs)), y = Math.min(...ys) + rand() * (Math.max(...ys) - Math.min(...ys));
+        if (!inPoly(x, y, inset) || Math.hypot(x - r.x, y - r.y) < 34 || placed.some((p) => Math.hypot(p[0] - x, p[1] - y) < (p === placed[0] && land ? LS : size * 1.15))) continue;
         placed.push([x, y]);
       }
-      placed.sort((a, b) => a[1] - b[1]).forEach(([x, y]) => geo.decor.push({ r: r.id, icon, size, x: f1(x - size / 2), y: f1(y - size / 2) }));
+      placed.slice(land ? 1 : 0).sort((a, b) => a[1] - b[1]).forEach(([x, y]) => geo.decor.push({ r: r.id, icon, size, x: f1(x - size / 2), y: f1(y - size / 2) }));
     });
     // the sea: waves, a few ships, a compass rose — all kept off the land
     const [vx, vy, vw, vh] = s.vb, rand = prng(hash(key));
@@ -338,13 +352,13 @@
           ${rc && !r.declined ? `<use href="#pw-${rc.power}" x="${f1(x0 + 1.5 * k)}" y="${f1(y0 + 49.5 * k)}" width="${f1(21 * k)}" height="${f1(21 * k)}"/>` : ''}
           <text class="n" x="${(x0 + tw * 52 / 64).toFixed(1)}" y="${(y0 + th * 60 / 72 + 0.5).toFixed(1)}">${r.tokens}</text></g>`;
       } else if (r.tribe) {
-        tok = `<use class="tribe" href="#mk-tribe" x="${f1(r.x - 21)}" y="${f1(r.y - 24)}" width="42" height="42"/>`;
+        tok = `<image class="tribe" href="${ART}marker-tribe-${1 + (r.id % 2)}.svg" x="${f1(r.x - 22)}" y="${f1(r.y - 26)}" width="44" height="44"/>`;
       }
-      const decor = geo.decor.filter((d) => d.r === r.id).map((d) => `<use href="#${d.icon}" x="${d.x}" y="${d.y}" width="${d.size}" height="${d.size}"/>`).join('');
+      const decor = geo.decor.filter((d) => d.r === r.id).map((d) => d.img ? `<image href="${d.img}" x="${d.x}" y="${d.y}" width="${d.size}" height="${d.size}"/>` : `<use href="#${d.icon}" x="${d.x}" y="${d.y}" width="${d.size}" height="${d.size}"/>`).join('');
       const g = `<g class="${cls}" data-r="${r.id}"><title>${esc(tip)}</title>
         <path class="land" d="${geo.paths[r.id]}" fill="url(#tex-${r.terrain})"/>
         <g class="decor">${decor}</g>
-        ${r.magic ? `<use class="mag" href="#mk-magic" x="${f1(r.x + 14)}" y="${f1(r.y - 50)}" width="26" height="26"/>` : ''}
+        ${r.magic ? `<image class="mag" href="${ART}marker-magic-big.svg" x="${f1(r.x + 10)}" y="${f1(r.y - 56)}" width="34" height="34"/>` : ''}
         ${tok}${badge}</g>`;
       return { g, hot };
     });

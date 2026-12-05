@@ -189,7 +189,7 @@
     // view box: tight around the land plus a margin of sea
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     regions.forEach((r) => r.poly.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }));
-    const M = 64;
+    const M = 36;
     return { vb: [Math.floor(x0 - M), Math.floor(y0 - M), Math.ceil(x1 - x0 + 2 * M), Math.ceil(y1 - y0 + 2 * M)], regions };
   }
 
