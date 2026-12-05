@@ -9,7 +9,8 @@
   const KEY = 'sr-music', VOL = 0.35;
   let on = localStorage.getItem(KEY) !== 'off', started = false, order = [], pos = -1;
   const audio = new Audio();
-  audio.preload = 'none'; audio.volume = VOL;
+  const RATE = 0.9; // 10% slower than the recordings; the pitch is kept (preservesPitch is the browser default)
+  audio.preload = 'none'; audio.volume = VOL; audio.defaultPlaybackRate = RATE; audio.playbackRate = RATE; audio.preservesPitch = true;
 
   function shuffle() {
     order = TRACKS.map((_, i) => i);
@@ -32,6 +33,7 @@
     if (!order.length || pos >= order.length - 1) shuffle();
     pos++;
     audio.src = `assets/music/${TRACKS[order[pos]][1]}.mp3`;
+    audio.defaultPlaybackRate = RATE; audio.playbackRate = RATE;
     const p = audio.play(); if (p && p.catch) p.catch(() => { started = false; }); // blocked: wait for another gesture
     paint();
   }
@@ -57,5 +59,5 @@
   // buttons are re-rendered with the screen, so repaint whenever the DOM changes
   new MutationObserver(() => { if (document.querySelector('.musicbtn:not([data-p])')) { document.querySelectorAll('.musicbtn').forEach((b) => b.setAttribute('data-p', '1')); paint(); } }).observe(document.body, { childList: true, subtree: true });
 
-  window.SRMusic = { set, next, get on() { return on; }, TRACKS };
+  window.SRMusic = { audio, set, next, get on() { return on; }, TRACKS };
 })();
