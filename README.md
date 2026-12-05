@@ -95,3 +95,7 @@ the rules (they could still peek at the full state in dev tools – this is a ga
 ## Full race & power roster
 
 All 14 races (including Amazons, Dwarves with Mines, Ghouls, Sorcerers) and all 20 powers (Bivouacking, Diplomat, Dragon Master, Fortified, Heroic, Spirit, Underworld and the rest) are implemented. Ghouls stay active in decline as a second army that acts first each turn. The extra artwork for these (`assets/art/sprite-extra.svg`, built by `assets/art-src/extra.py`) is placeholder and can be swapped for Claude Design art later.
+
+## Music
+
+Background tracks by Deskant (Epidemic Sound): Cave Memories, Forest Myths, Genie's Bane, Marching to Liberty, Shapes on the Wind. They are re-encoded to 112 kbps in `assets/music/` and played by `js/music.js`. The music starts on the first tap or click, and the Music button in the header mutes it (shift-click skips a track).

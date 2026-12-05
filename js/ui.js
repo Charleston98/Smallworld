@@ -100,7 +100,7 @@
         </div>
         <p><button class="sr-btn sr-btn--secondary" id="local">Start local game</button></p>
       </div>
-      <p class="row"><button class="sr-btn sr-btn--secondary" id="rules">${ic('i-book')} How to play</button></p>
+      <p class="row"><button class="sr-btn sr-btn--secondary" id="rules">${ic('i-book')} How to play</button><button class="sr-btn sr-btn--secondary musicbtn" aria-label="Toggle music"><span aria-hidden="true">♪</span> <span class="ml">Music</span></button></p>
       <p class="small muted" style="text-align:center">Build ${esc(window.SR_BUILD || 'dev')}</p>
     </div>`;
 
@@ -198,7 +198,7 @@
     const n = Math.min(c.coins, 4);
     return `<button class="sr-card ${cls}" data-pick="${i}" tabindex="${pickable && afford ? 0 : -1}" title="${esc(r.name)}: ${esc(r.desc)}  |  ${esc(p.name)}: ${esc(p.desc)}">
       <svg class="sr-card__race" aria-hidden="true"><use href="#${portraitId(c.race, c.power)}"/></svg>
-      <span class="sr-card__title">${esc(p.name)} ${esc(r.name)}</span>
+      <span class="sr-card__title ${(p.name + r.name).length > 21 ? 't-xl' : (p.name + r.name).length > 15 ? 't-long' : ''}"><span>${esc(p.name)} ${esc(r.name)}</span></span>
       <svg class="sr-card__power" aria-hidden="true"><use href="#pw-${c.power}"/></svg>
       <span class="sr-card__desc">${esc(r.desc)}<br><i>${esc(p.desc)}</i></span>
       <span class="sr-card__count" title="Tokens">${SW.comboTokens(c)}</span>
@@ -479,7 +479,7 @@
           ${session.isLocal ? '' : `<span class="pill">Room <b>${esc(session.code)}</b></span>`}
           <span class="pill" id="status" style="${offline ? 'color:#ff8a7a' : ''}">${esc(offline ? 'Reconnecting…' : session.status)}</span>
         </div>
-        <div class="row"><button class="sr-btn sr-btn--secondary" id="rules">${ic('i-book')} Rules</button><button class="sr-btn sr-btn--secondary" id="leave">Leave</button></div>
+        <div class="row"><button class="sr-btn sr-btn--secondary" id="rules">${ic('i-book')} Rules</button><button class="sr-btn sr-btn--secondary musicbtn" aria-label="Toggle music"><span aria-hidden="true">♪</span> <span class="ml">Music</span></button><button class="sr-btn sr-btn--secondary" id="leave">Leave</button></div>
       </div>
       <div class="main">
         <div class="combos chips">${s.combos.map((c, i) => chipHTML(c, i, s, picking)).join('')}</div>
@@ -522,6 +522,14 @@
   }
 
   /* ================================================================ rules */
+  /** every race and power, generated from the engine data so it can never drift from the rules */
+  function referenceHTML() {
+    const rows = (list, kind) => list.map((x) => `<li><b>${esc(x.name)}</b> <span class="muted">(${x.tokens} tokens)</span>: ${esc(x.desc)}</li>`).join('');
+    return `<details class="ref"><summary>Races and powers reference</summary>
+      <h3>Races</h3><ul class="reflist">${rows(SW.RACES)}</ul>
+      <h3>Powers</h3><ul class="reflist">${rows(SW.POWERS)}</ul></details>`;
+  }
+
   function showRules() {
     modal(`<h2>${ic('i-book')} How to play</h2>
       <ol class="rules">
@@ -534,7 +542,11 @@
         <li><b>Redeploy:</b> when you finish conquering, all but one token on each region come back to you. Place them all again wherever you like.</li>
         <li><b>Score:</b> at the end of your turn you collect 1 ${coin} per region, plus your race/power bonuses.</li>
         <li><b>Decline ${ic('i-moon')}:</b> instead of conquering, send your race into decline: one token stays on each region (still scoring 1 ${coin} each) and you pick a new race next turn. Only one declined race can exist at a time. (Stout: decline at the end of a normal turn, after scoring.)</li>
+        <li><b>Mines & caverns:</b> some regions hold a mine ${ic('i-flag')}. Dwarves earn +1 ${coin} per mine they hold, even in decline. Caverns are used by the Underworld power.</li>
+        <li><b>Ghouls:</b> a declined Ghoul army stays active. At the start of each turn you may rouse it to conquer first, using its own tokens; then take your normal turn.</li>
+        <li><b>Special powers:</b> Dragon Master, Heroic, Fortified, Bivouacking, Diplomat and Sorcerers' bewitching appear as buttons in the action bar during your turn. Each is described on its card.</li>
       </ol>
+      ${referenceHTML()}
       <p class="small">Controls: click a glowing region to conquer · in redeploy, click to add a token and right-click (long-press) to take one back.</p>
       <p class="small">An unofficial, simplified fan game with original names and artwork. If you like it, go buy Small World by Days of Wonder!</p>`, [{ label: 'Got it', cls: 'primary' }]);
   }

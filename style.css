@@ -89,8 +89,11 @@ input::placeholder { color: #8a7a5c; }
 .combos { display: grid; grid-template-columns: repeat(auto-fit, 150px); gap: 8px; justify-content: center; }
 @media (max-width: 520px) { .combos:not(.chips) { zoom: .82; } }
 button.sr-card { border: 0; padding: 0; text-align: left; cursor: default; font-size: inherit; transition: transform .12s ease-out, filter .12s; display: block; }
-button.sr-card .sr-card__title { text-transform: none; }
-button.sr-card .sr-card__desc { top: 74px; left: 12px; right: 12px; bottom: 54px; font-size: 10.3px; line-height: 1.17; overflow: hidden; }
+button.sr-card .sr-card__title { text-transform: none; overflow: hidden; }
+button.sr-card .sr-card__title.t-long { font-size: 9px; }
+button.sr-card .sr-card__title.t-xl { font-size: 8px; line-height: 1; }
+button.sr-card .sr-card__title > span { display: block; }
+button.sr-card .sr-card__desc { top: 78px; left: 12px; right: 12px; bottom: 54px; font-size: 10.3px; line-height: 1.17; overflow: hidden; }
 button.sr-card .sr-card__desc b { font-weight: 700; }
 button.sr-card .sr-card__power { left: 112px; top: 44px; width: 26px; height: 26px; }
 button.sr-card .sr-card__cost { position: absolute; left: 46px; width: 48px; top: 166px; text-align: center; font: 700 10px/1.2 Cinzel, serif; color: var(--ink); }
@@ -196,3 +199,12 @@ svg.board.zoomed { cursor: move; }
 .aibar { justify-content: center; margin-bottom: .6rem; }
 .seat .sr-btn.link { margin-left: auto; }
 .seat .sr-btn.link { color: var(--crimson); text-decoration: underline; background: none; border: 0; box-shadow: none; min-height: 0; padding: 0 .3rem; font-size: .8rem; }
+
+.ref { margin: .6rem 0; font-size: .9rem; }
+.ref summary { cursor: pointer; font-family: Cinzel, serif; font-weight: 700; }
+.ref h3 { margin: .5rem 0 .2rem; font: 700 .95rem Cinzel, serif; }
+.reflist { margin: 0; padding-left: 1.1rem; columns: 2 18rem; column-gap: 1.2rem; }
+.reflist li { break-inside: avoid; margin-bottom: .25rem; }
+
+.musicbtn.on { box-shadow: 0 0 0 1px var(--gold) inset; }
+.musicbtn:not(.on) { opacity: .75; }
