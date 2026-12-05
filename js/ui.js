@@ -20,7 +20,8 @@
   const portraitId = (raceId, key) => `pr-${raceId}${hash(raceId + key) % 2 ? '-f' : ''}`;
   const portrait = (raceId, key, cls) => `<svg class="sr-icon pr ${cls || ''}" aria-hidden="true"><use href="#${portraitId(raceId, key)}"/></svg>`;
   const seal = (powerId, cls) => `<svg class="sr-icon pw ${cls || ''}" aria-hidden="true"><use href="#pw-${powerId}"/></svg>`;
-  const tokenImg = (i, declined) => `${ART}token-p${i + 1}${declined ? '-declined' : ''}.svg`;
+  // kind: '' (active), 'declined', 'ghoul' (Ghoul army) or 'spirit'; a boolean still means declined
+  const tokenImg = (i, kind) => `${ART}token-p${i + 1}${kind === true ? '-declined' : kind ? '-' + kind : ''}.svg`;
 
   function toast(msg, info) {
     const el = document.createElement('div');
@@ -381,8 +382,8 @@
         const rc = r.ghoul ? o.ghoul : r.spirit ? o.spirit : r.declined ? o.declined : o.active;
         const x0 = r.x - tw / 2, y0 = r.y - th * 0.6;
         const k = tw / 64; // token art is drawn on a 64×72 grid
-        tok = `${r.burrow ? `<g class="burrow"><ellipse cx="${f1(r.x)}" cy="${f1(r.y + th * 0.42)}" rx="30" ry="9" fill="#2b1d12" opacity=".75"/><ellipse cx="${f1(r.x)}" cy="${f1(r.y + th * 0.42 - 1.5)}" rx="24" ry="6" fill="#120c07"/></g>` : ''}<g class="tok${r.ghoul ? ' ghoulish' : ''}"><image href="${tokenImg(r.owner, r.declined)}" x="${f1(x0)}" y="${f1(y0)}" width="${tw}" height="${th}"/>
-          ${rc ? `<use class="${r.declined ? 'ghost' : ''}" href="#${portraitId(rc.race, rc.power)}" x="${f1(x0 + 15.5 * k)}" y="${f1(y0 + 15.5 * k)}" width="${f1(33 * k)}" height="${f1(33 * k)}"/>` : ''}
+        tok = `${r.burrow ? `<g class="burrow"><ellipse cx="${f1(r.x)}" cy="${f1(r.y + th * 0.42)}" rx="30" ry="9" fill="#2b1d12" opacity=".75"/><ellipse cx="${f1(r.x)}" cy="${f1(r.y + th * 0.42 - 1.5)}" rx="24" ry="6" fill="#120c07"/></g>` : ''}<g class="tok${r.ghoul ? ' ghoulish' : ''}"><image href="${tokenImg(r.owner, r.ghoul ? 'ghoul' : r.spirit ? 'spirit' : r.declined ? 'declined' : '')}" x="${f1(x0)}" y="${f1(y0)}" width="${tw}" height="${th}"/>
+          ${rc ? `<use class="${r.ghoul ? 'ghoulface' : r.declined ? 'ghost' : ''}" href="#${portraitId(rc.race, rc.power)}" x="${f1(x0 + 15.5 * k)}" y="${f1(y0 + 15.5 * k)}" width="${f1(33 * k)}" height="${f1(33 * k)}"/>` : ''}
           ${rc && !r.declined ? `<use href="#pw-${rc.power}" x="${f1(x0 + 1.5 * k)}" y="${f1(y0 + 49.5 * k)}" width="${f1(21 * k)}" height="${f1(21 * k)}"/>` : ''}
           <text class="n" x="${(x0 + tw * 52 / 64).toFixed(1)}" y="${(y0 + th * 60 / 72 + 0.5).toFixed(1)}">${r.tokens}</text></g>`;
       } else if (r.tribe) {
