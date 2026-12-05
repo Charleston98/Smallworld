@@ -47,15 +47,23 @@ peer-to-peer traffic), add a TURN relay in [`js/config.js`](js/config.js). You c
 
 ## Rules in brief
 
-- Most 🪙 after the final round wins (10 rounds with 2 players … 7 with 5).
+- Most 🪙 after the final round wins (10 rounds with 2 players … 7 with 5). Everyone starts with
+  5 🪙, +1 per player after them in turn order (the last seats get the final, unanswered attacks).
 - Take a **race + power** combo from the row of six. Slot 1 is free; each later slot costs 1 🪙 per
   slot skipped (those coins land on the skipped combos).
 - **Conquer** with tokens: a region costs 2, +1 per defending token, +1 Mountain, +1 Lost
-  Tribe. First conquest on the map edge, then only next to your land. Short on tokens? Roll the
-  reinforcement die (0,0,0,1,2,3).
+  Tribe. First conquest on the map edge, then only next to your land. On later turns, *Conquer*
+  first picks up all but one token from each of your regions.
+- **Reinforcement die** (0,0,0,1,2,3): once per turn, as your last conquest, when you're short.
+  Win or lose, conquering ends (Berserk may roll before every conquest).
+- A defender loses 1 token per region lost (Elves none); the rest go back onto their other
+  regions at the end of the attacker's turn.
 - **Redeploy** all but one token per region, then **score** 1 🪙 per region plus bonuses.
 - **Decline** your race when it runs out of steam: one token per region stays (still scoring),
-  and you pick a fresh race next turn.
+  and you pick a fresh race next turn. Your new race may attack your old one.
+
+Balance was tuned with `test/sim.js`-style AI-vs-AI simulations (thousands of games): seat
+order, race and power win rates are all within roughly ±20% of average.
 
 The map is generated fresh every game: an irregular island (Voronoi regions with hand-drawn,
 wobbly borders and a rugged coast) with 20 / 24 / 28 / 32 regions for 2 / 3 / 4 / 5 players

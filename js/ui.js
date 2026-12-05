@@ -347,6 +347,7 @@
       const T = TERRAIN[r.terrain];
       let cls = 'hex', badge = '', tip = `${T.label}${r.magic ? ' · magic source' : ''}${r.border ? ' · coast' : ''}`;
       if (r.tribe) tip += ' · lost tribe';
+      if (r.burrow && r.owner !== null) tip += ' · halfling burrow (cannot be attacked)';
       if (r.owner !== null) {
         const o = s.players[r.owner];
         tip += ` — ${o.name}: ${r.tokens} ${r.declined ? 'declined ' : ''}token${r.tokens > 1 ? 's' : ''}`;
@@ -368,7 +369,7 @@
         const rc = r.declined ? o.declined : o.active;
         const x0 = r.x - tw / 2, y0 = r.y - th * 0.6;
         const k = tw / 64; // token art is drawn on a 64×72 grid
-        tok = `<g class="tok"><image href="${tokenImg(r.owner, r.declined)}" x="${f1(x0)}" y="${f1(y0)}" width="${tw}" height="${th}"/>
+        tok = `${r.burrow ? `<g class="burrow"><ellipse cx="${f1(r.x)}" cy="${f1(r.y + th * 0.42)}" rx="30" ry="9" fill="#2b1d12" opacity=".75"/><ellipse cx="${f1(r.x)}" cy="${f1(r.y + th * 0.42 - 1.5)}" rx="24" ry="6" fill="#120c07"/></g>` : ''}<g class="tok"><image href="${tokenImg(r.owner, r.declined)}" x="${f1(x0)}" y="${f1(y0)}" width="${tw}" height="${th}"/>
           ${rc ? `<use class="${r.declined ? 'ghost' : ''}" href="#${portraitId(rc.race, rc.power)}" x="${f1(x0 + 15.5 * k)}" y="${f1(y0 + 15.5 * k)}" width="${f1(33 * k)}" height="${f1(33 * k)}"/>` : ''}
           ${rc && !r.declined ? `<use href="#pw-${rc.power}" x="${f1(x0 + 1.5 * k)}" y="${f1(y0 + 49.5 * k)}" width="${f1(21 * k)}" height="${f1(21 * k)}"/>` : ''}
           <text class="n" x="${(x0 + tw * 52 / 64).toFixed(1)}" y="${(y0 + th * 60 / 72 + 0.5).toFixed(1)}">${r.tokens}</text></g>`;
@@ -402,7 +403,7 @@
         return `<div class="msg">${who}Pick a race &amp; power from the cards above. Skipping a card costs 1 ${coin} per slot (placed on the cards you skip). You have <b>${p.coins}</b> ${coin}.</div>`;
       case 'choose': {
         const a = p.active;
-        return `<div class="msg">${who}Keep conquering with your <b>${esc(race(a.race).name)}</b>, or send them into decline and take a new race next turn?</div>
+        return `<div class="msg">${who}Keep conquering with your <b>${esc(race(a.race).name)}</b> (you pick up all but one token per region, <b>${SW.activeRegions(s, me).reduce((t, r) => t + r.tokens - 1, 0) + p.hand}</b> in all), or send them into decline and take a new race next turn?</div>
           <button class="sr-btn" data-act="startConquest">${ic('i-swords')} Conquer</button>
           <button class="sr-btn sr-btn--secondary" data-act="decline">${ic('i-moon')} Go into decline</button>`;
       }
@@ -485,13 +486,14 @@
     modal(`<h2>${ic('i-book')} How to play</h2>
       <ol class="rules">
         <li><b>Goal:</b> have the most ${coin} coins when the last round ends (10 rounds for 2 players, down to 7 for 5).</li>
-        <li><b>Pick a race:</b> on your first turn (and after a decline) take one of the six race + power cards. The first is free; each further card costs 1 ${coin} per card you skip, and those coins go on the skipped cards. Coins on a card are yours if you take it. Everyone starts with 5.</li>
-        <li><b>Conquer:</b> spend tokens from your hand. A region costs <b>2 tokens</b>, +1 per token already there, +1 for a Mountain, +1 for a Lost Tribe ${ic('i-tribe')}. Your first conquest must be on the <b>map edge</b>; after that, regions must touch one you hold. You can't enter Water.</li>
-        <li><b>Reinforcement die ${ic('i-die')}:</b> if you're short on tokens for a region, you may roll (0, 0, 0, 1, 2 or 3) to reduce its cost. If it still isn't enough your conquering ends.</li>
-        <li><b>Defeated?</b> Lose a region and you discard 1 token there; the rest return to your hand to redeploy on <i>your</i> next turn.</li>
+        <li><b>Pick a race:</b> on your first turn (and after a decline) take one of the six race + power cards. The first is free; each further card costs 1 ${coin} per card you skip, and those coins go on the skipped cards. Coins on a card are yours if you take it. You start with 5 coins, +1 for each player who comes after you in turn order (they get the last word in the final round).</li>
+        <li><b>Conquer:</b> spend tokens from your hand. A region costs <b>2 tokens</b>, +1 per token already there, +1 for a Mountain, +1 for a Lost Tribe ${ic('i-tribe')}. Your first conquest must be on the <b>map edge</b>; after that, regions must touch one you hold. You can't enter Water. You may attack your own declined regions to make room.</li>
+        <li><b>Reinforcement die ${ic('i-die')}:</b> once per turn, as your <b>last</b> conquest, if you're short on tokens (but have at least 1) you may roll (0, 0, 0, 1, 2 or 3) to reduce the cost. Win or lose, your conquering then ends. (Berserk may roll before every conquest.)</li>
+        <li><b>Defeated?</b> Lose a region and you discard 1 token there (Elves lose none); the rest are put back onto your other regions at the end of that player's turn.</li>
+        <li><b>Your turn with a race already on the map:</b> choose <i>Conquer</i> and all but one token on each of your regions come back to your hand to attack with.</li>
         <li><b>Redeploy:</b> when you finish conquering, all but one token on each region come back to you. Place them all again wherever you like.</li>
         <li><b>Score:</b> at the end of your turn you collect 1 ${coin} per region, plus your race/power bonuses.</li>
-        <li><b>Decline ${ic('i-moon')}:</b> instead of conquering, send your race into decline: one token stays on each region (still scoring 1 ${coin} each) and you pick a new race next turn. Only one declined race can exist at a time.</li>
+        <li><b>Decline ${ic('i-moon')}:</b> instead of conquering, send your race into decline: one token stays on each region (still scoring 1 ${coin} each) and you pick a new race next turn. Only one declined race can exist at a time. (Stout: decline at the end of a normal turn, after scoring.)</li>
       </ol>
       <p class="small">Controls: click a glowing region to conquer · in redeploy, click to add a token and right-click (long-press) to take one back.</p>
       <p class="small">An unofficial, simplified fan game with original names and artwork. If you like it, go buy Small World by Days of Wonder!</p>`, [{ label: 'Got it', cls: 'primary' }]);
@@ -550,7 +552,7 @@
       if (canAfford && !ui.useDie) return session.act({ type: 'conquer', region: id });
       if (canAfford && ui.useDie) return session.act({ type: 'conquer', region: id, roll: true });
       if (!SW.canRoll(s, me, info.cost) || p.hand + 3 < info.cost) return toast(p.hand < 1 ? 'You have no tokens left.' : `Not enough tokens (need ${info.cost}, have ${p.hand}).`);
-      modal(`<h2>${ic('i-die')} Not enough tokens</h2><p>This region costs <b>${info.cost}</b> and you have <b>${p.hand}</b>.<br>Roll the reinforcement die (0, 0, 0, 1, 2 or 3) to try anyway? If the roll falls short, your conquering ends.</p>`, [
+      modal(`<h2>${ic('i-die')} Not enough tokens</h2><p>This region costs <b>${info.cost}</b> and you have <b>${p.hand}</b>.<br>Roll the reinforcement die (0, 0, 0, 1, 2 or 3) to try anyway? ${SW.hasPower(s, me, 'berserk') ? 'If the roll falls short, your conquering ends.' : 'This will be your <b>last conquest</b> this turn, whether the roll succeeds or not.'}</p>`, [
         { label: 'Cancel' },
         { label: 'Roll!', cls: 'primary', fn: () => session.act({ type: 'conquer', region: id, roll: true }) },
       ]);

@@ -36,7 +36,7 @@
       const seat = S.seats[S.state.cur];
       if (!seat || !seat.ai || !root.SWAI) return;
       const step = S.state.step;
-      const delay = step === 'pick' ? 1300 : step === 'redeploy' ? 450 : step === 'conquer' ? 800 : 700;
+      const delay = step === 'pick' ? 1000 : step === 'redeploy' ? 300 : step === 'conquer' ? 650 : 600;
       timer = setTimeout(() => {
         timer = null;
         const s = S.state;

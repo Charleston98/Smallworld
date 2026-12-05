@@ -11,13 +11,13 @@
 
   // how much further a race / power stretches its tokens (fraction of extra conquests)
   const STRETCH = {
-    race: { halflings: 0.15, giants: 0.15, tritons: 0.15, skeletons: 0.2, elves: 0.12, ghouls: 0.08, trolls: 0.1 },
-    power: { commando: 0.4, flying: 0.3, berserk: 0.2, mounted: 0.15, seafaring: 0.2, stout: 0.05 },
+    race: { halflings: 0.2, giants: 0.2, tritons: 0.15, skeletons: 0.15, elves: 0.2, ghouls: 0.08, trolls: 0.15 },
+    power: { commando: 0.4, flying: 0.05, berserk: 0.1, mounted: 0.2, seafaring: 0.1, stout: 0.05 },
   };
   // fraction of regions that earn an extra coin (rough, terrain is ~1/6 of the map)
   const BONUS = {
     race: { humans: 0.17, dwarves: 0.17, orcs: 0.4, wizards: 0.08 },
-    power: { forest: 0.17, hill: 0.17, swamp: 0.17, merchant: 1, pillaging: 0.4 },
+    power: { forest: 0.25, hill: 0.25, swamp: 0.25, merchant: 0.55, pillaging: 0.45 },
   };
   const FLAT = { alchemist: 2, wealthy: 2.4 };
 
@@ -47,6 +47,7 @@
   /** value of taking region r (higher is better) */
   function regionValue(s, pi, r, info, level) {
     const A = s.players[pi].active;
+    if (r.owner === pi) return 0.1; // our own declined region: no new coin, only a way through
     let v = 1; // the coin it scores every turn
     if (r.owner !== null || r.tribe) { // occupied: orcs / pillaging pay out
       if (A.race === 'orcs') v += 1;
@@ -88,14 +89,22 @@
     if (s.step === 'pick') return { type: 'pick', index: bestPick(s, pi, level) };
 
     if (s.step === 'choose') {
-      // an existing race: keep conquering, or abandon it when it has run out of steam
-      const pool = gatherable(s, pi);
-      const opts = conquerOptions(s, pi, level).filter((o) => o.info.cost <= pool + 2);
+      // an existing race: keep conquering, or put it into decline once it has run out of steam
+      const T = turnsLeft(s);
+      const pool = gatherable(s, pi) + p.hand;
       const held = SW.activeRegions(s, pi).length;
-      const stuck = !opts.length;
-      const wantDecline = level === 'easy' ? stuck && held > 0 && rnd() < 0.4
-        : stuck && held > 0 && turnsLeft(s) >= 2 || (level === 'hard' && turnsLeft(s) >= 3 && held >= 3 && pool <= 2 && opts.length < 2);
-      return { type: wantDecline ? 'decline' : 'startConquest' };
+      const opts = conquerOptions(s, pi, level).filter((o) => o.info.cost <= pool + 2);
+      if (T <= 1) return { type: 'startConquest' }; // last turn: a new race would never get to play
+      const fresh = Math.max(0, ...s.combos.map((c, i) => (p.coins >= i ? SW.comboTokens(c) : 0)));
+      let decline;
+      if (level === 'easy') decline = (!opts.length || pool <= 1) && rnd() < 0.5;
+      else {
+        // spent: it can take at most about one region this turn, while a fresh race would sweep several
+        const spent = pool <= (level === 'hard' ? 3 : 2) || !opts.length;
+        const outclassed = level === 'hard' && T >= 3 && pool * 2.2 < fresh && held >= 3;
+        decline = spent || outclassed;
+      }
+      return { type: decline ? 'decline' : 'startConquest' };
     }
 
     if (s.step === 'conquer') {

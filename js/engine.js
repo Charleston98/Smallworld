@@ -17,21 +17,21 @@
   const RACES = [
     { id: 'humans',    name: 'Humans',    icon: '🧑', tokens: 5, desc: '+1 coin per Farmland you hold.' },
     { id: 'dwarves',   name: 'Dwarves',   icon: '🧔', tokens: 4, desc: '+1 coin per Mountain you hold.' },
-    { id: 'elves',     name: 'Elves',     icon: '🧝', tokens: 6, desc: 'When you lose a region you get ALL its tokens back.' },
+    { id: 'elves',     name: 'Elves',     icon: '🧝', tokens: 5, desc: 'When you lose a region you get ALL its tokens back.' },
     { id: 'orcs',      name: 'Orcs',      icon: '👹', tokens: 5, desc: '+1 coin per occupied region conquered this turn.' },
-    { id: 'giants',    name: 'Giants',    icon: '🗿', tokens: 6, desc: 'Regions next to one of your Mountains cost 1 less.' },
-    { id: 'halflings', name: 'Halflings', icon: '🧑‍🌾', tokens: 6, desc: 'May start conquering anywhere, not just a border.' },
+    { id: 'giants',    name: 'Giants',    icon: '🗿', tokens: 6, desc: 'Mountains cost no extra; regions next to one of your Mountains cost 1 less.' },
+    { id: 'halflings', name: 'Halflings', icon: '🧑‍🌾', tokens: 6, desc: 'May start anywhere. Their first 2 regions get burrows: immune to attack while active.' },
     { id: 'trolls',    name: 'Trolls',    icon: '🧌', tokens: 5, desc: 'Each of your regions has +1 defence.' },
     { id: 'skeletons', name: 'Skeletons', icon: '💀', tokens: 6, desc: '+1 token to redeploy per 2 occupied regions conquered.' },
     { id: 'ratmen',    name: 'Ratmen',    icon: '🐀', tokens: 8, desc: 'Just very, very many tokens.' },
     { id: 'tritons',   name: 'Tritons',   icon: '🧜', tokens: 6, desc: 'Regions next to water cost 1 less.' },
     { id: 'wizards',   name: 'Wizards',   icon: '🧙', tokens: 5, desc: '+1 coin per Magic region (crystal) you hold.' },
-    { id: 'ghouls',    name: 'Ghouls',    icon: '🧟', tokens: 5, desc: 'In decline, keeps ALL its tokens on the map.' },
+    { id: 'ghouls',    name: 'Ghouls',    icon: '🧟', tokens: 6, desc: 'In decline, keeps ALL its tokens on the map.' },
   ];
 
   const POWERS = [
     { id: 'alchemist', name: 'Alchemist', icon: '⚗️', tokens: 4, desc: '+2 coins at the end of every turn.' },
-    { id: 'berserk',   name: 'Berserk',   icon: '😡', tokens: 4, desc: 'May roll the reinforcement die before ANY conquest.' },
+    { id: 'berserk',   name: 'Berserk',   icon: '😡', tokens: 5, desc: 'May roll the reinforcement die before ANY conquest.' },
     { id: 'commando',  name: 'Commando',  icon: '🥷', tokens: 4, desc: 'Every conquest costs 1 less.' },
     { id: 'flying',    name: 'Flying',    icon: '🪽', tokens: 5, desc: 'May conquer any region, adjacent or not.' },
     { id: 'forest',    name: 'Forest',    icon: '🌳', tokens: 4, desc: '+1 coin per Forest you hold.' },
@@ -216,7 +216,8 @@
     const s = {
       v: 2, phase: 'play', vb: map.vb, regions: map.regions,
       players: names.map((name, i) => ({
-        name, color: PLAYER_COLORS[i], coins: START_COINS, hand: 0, active: null, declined: null,
+        // later seats get the last word in the final round, so earlier seats start with 1 extra coin per player after them
+        name, color: PLAYER_COLORS[i], coins: START_COINS + (n - 1 - i), hand: 0, active: null, declined: null,
       })),
       combos: [], cur: 0, round: 1, maxRounds: ROUNDS[n], step: 'pick',
       stats: { occupied: 0, conquests: 0 }, lastRoll: null, log: [], winners: null,
@@ -240,7 +241,8 @@
     const p = s.players[pi];
     if (!r) return { ok: false, reason: 'No such region.' };
     if (!p.active) return { ok: false, reason: 'No active race.' };
-    if (r.owner === pi) return { ok: false, reason: 'You already hold this region.' };
+    if (r.owner === pi && !r.declined) return { ok: false, reason: 'You already hold this region.' };
+    if (r.burrow && r.owner !== null && !r.declined) return { ok: false, reason: 'Halfling burrow: cannot be attacked.' };
     if (r.terrain === 'water') {
       if (!hasPower(s, pi, 'seafaring')) return { ok: false, reason: 'Only Seafaring can conquer water.' };
       if (r.owner !== null) return { ok: false, reason: 'Occupied water cannot be attacked.' };
@@ -253,7 +255,7 @@
         return { ok: false, reason: 'Must be next to a region you hold.' };
       }
     }
-    let cost = 2 + r.tribe + (r.terrain === 'mountain' ? 1 : 0);
+    let cost = 2 + r.tribe + (r.terrain === 'mountain' && !hasRace(s, pi, 'giants') ? 1 : 0);
     if (r.owner !== null) {
       cost += r.tokens;
       if (!r.declined && hasRace(s, r.owner, 'trolls')) cost += 1;
@@ -310,8 +312,27 @@
     s.lastRoll = null;
   }
 
-  function endTurn(s) {
+  // Tokens a defender got back go straight back onto their own regions (thinnest and most exposed
+  // first) at the end of the attacker's turn, so they defend; with no regions left they stay in hand.
+  function redeployDefenders(s) {
+    s.players.forEach((p, i) => {
+      if (i === s.cur || p.hand < 1) return;
+      const mine = activeRegions(s, i);
+      if (!mine.length) return;
+      const exposed = (r) => r.nbrs.filter((n) => { const o = s.regions[n]; return o.owner !== null && o.owner !== i; }).length;
+      const placed = p.hand;
+      while (p.hand > 0) {
+        mine.sort((a, b) => a.tokens - b.tokens || exposed(b) - exposed(a));
+        mine[0].tokens++; p.hand--;
+      }
+      log(s, `${p.name} redeploys ${placed} returned token${placed === 1 ? '' : 's'}.`);
+    });
+  }
+
+  function endTurn(s, afterScore) {
     scoreTurn(s, s.cur);
+    if (afterScore) afterScore();
+    redeployDefenders(s);
     s.cur++;
     if (s.cur >= s.players.length) { s.cur = 0; s.round++; }
     if (s.round > s.maxRounds) {
@@ -342,7 +363,7 @@
       if (r.owner === pi && r.declined) { r.owner = null; r.tokens = 0; r.declined = false; }
     }
     const keepAll = hasRace(s, pi, 'ghouls');
-    for (const r of activeRegions(s, pi)) { r.declined = true; if (!keepAll) r.tokens = 1; }
+    for (const r of activeRegions(s, pi)) { r.declined = true; r.burrow = false; if (!keepAll) r.tokens = 1; }
     p.declined = { race: p.active.race, power: p.active.power };
     log(s, `${p.name} sends the ${race(p.active.race).name} into decline.`);
     p.active = null;
@@ -387,9 +408,10 @@
         return OK;
       }
       case 'decline':
-        if (s.step === 'choose' || (s.step === 'redeploy' && hasPower(s, pi, 'stout'))) {
-          decline(s, pi);
-          endTurn(s);
+        if (s.step === 'choose') { decline(s, pi); endTurn(s); return OK; }
+        if (s.step === 'redeploy' && hasPower(s, pi, 'stout')) {
+          // Stout scores this turn with its race and power, THEN goes into decline
+          endTurn(s, () => decline(s, pi));
           return OK;
         }
         return fail('You cannot decline now.');
@@ -398,7 +420,7 @@
         const info = conquerInfo(s, pi, a.region | 0);
         if (!info.ok) return fail(info.reason);
         const r = s.regions[a.region | 0];
-        let need = info.cost;
+        let need = info.cost, finalRoll = false;
         s.lastRoll = null;
         if (a.roll) {
           if (!canRoll(s, pi, info.cost)) return fail('You cannot use the die here.');
@@ -408,6 +430,7 @@
           s.lastRoll = { player: pi, roll, ok, region: r.id, need };
           log(s, `${p.name} rolls the reinforcement die: ${roll}${ok ? '' : ' — not enough!'}`);
           if (!ok) { gather(s, pi); return OK; }
+          finalRoll = !hasPower(s, pi, 'berserk');
         } else if (p.hand < need) {
           return fail(`Need ${need} tokens, you have ${p.hand}.`);
         }
@@ -426,9 +449,11 @@
           log(s, `${p.name} conquers a Lost Tribe on ${TERRAIN[r.terrain].label}.`);
         }
         p.hand -= need;
-        r.owner = pi; r.declined = false; r.tokens = need; r.tribe = 0;
+        r.owner = pi; r.declined = false; r.tokens = need; r.tribe = 0; r.burrow = false;
+        if (hasRace(s, pi, 'halflings') && s.regions.filter((x) => x.burrow && x.owner === pi).length < 2) r.burrow = true;
         s.stats.conquests++;
         if (occupied) s.stats.occupied++;
+        if (finalRoll) gather(s, pi); // the reinforcement roll is always your last conquest
         return OK;
       }
       case 'doneConquest':

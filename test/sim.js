@@ -78,11 +78,12 @@ console.log(`OK: ${games} random games finished. Avg winning score ${(coins / ga
 // A few targeted rule checks
 {
   const s = SW.newGame(['A', 'B']);
-  assert.strictEqual(s.players[0].coins, 5);
+  assert.strictEqual(s.players[0].coins, 6); // 5 + 1 for the player after them
+  assert.strictEqual(s.players[1].coins, 5);
   assert.strictEqual(s.combos.length, 6);
   // picking slot 2 puts a coin on slots 0 and 1
   SW.apply(s, 0, { type: 'pick', index: 2 });
-  assert.strictEqual(s.players[0].coins, 3);
+  assert.strictEqual(s.players[0].coins, 4);
   assert.strictEqual(s.combos[0].coins, 1);
   assert.strictEqual(s.combos[1].coins, 1);
   // wrong player rejected
@@ -92,6 +93,78 @@ console.log(`OK: ${games} random games finished. Avg winning score ${(coins / ga
   const inner = s.regions.find((r) => !r.border && r.terrain !== 'water');
   const flying = a.power === 'flying' || a.race === 'halflings';
   assert.strictEqual(SW.conquerInfo(s, 0, inner.id).ok, flying);
+}
+
+// Small World rules that are easy to get wrong
+{
+  const fresh = (race, power) => {
+    const s = SW.newGame(['A', 'B']);
+    s.regions.forEach((r) => { r.tribe = 0; r.magic = false; if (r.terrain === 'water' || r.terrain === 'mountain') r.terrain = 'farmland'; });
+    s.combos[0] = { race, power, coins: 0 };
+    SW.apply(s, 0, { type: 'pick', index: 0 });
+    return s;
+  };
+  const edge = (s) => s.regions.find((r) => r.border);
+  // 1. the reinforcement die is the last conquest of the turn, even when it succeeds
+  {
+    const s = fresh('humans', 'alchemist'); const p = s.players[0];
+    p.hand = 1; const r = edge(s);
+    let res; do { // retry until the die succeeds (cost 2, hand 1 → needs a roll ≥ 1)
+      r.owner = null; r.tokens = 0; s.step = 'conquer'; p.hand = 1; s.lastRoll = null;
+      res = SW.apply(s, 0, { type: 'conquer', region: r.id, roll: true });
+    } while (!(s.lastRoll && s.lastRoll.ok));
+    assert(res.ok); assert.strictEqual(r.owner, 0);
+    assert.strictEqual(s.step, 'redeploy', 'a successful die roll still ends conquering');
+  }
+  // 2. Berserk may keep conquering after a successful roll
+  {
+    const s = fresh('humans', 'berserk'); const p = s.players[0]; const r = edge(s);
+    do { r.owner = null; r.tokens = 0; s.step = 'conquer'; p.hand = 5; s.lastRoll = null; SW.apply(s, 0, { type: 'conquer', region: r.id, roll: true }); } while (!(s.lastRoll && s.lastRoll.ok));
+    assert.strictEqual(s.step, 'conquer', 'Berserk keeps conquering');
+  }
+  // 3. turn 2+: conquering picks up all but one token per region
+  {
+    const s = fresh('ratmen', 'alchemist');
+    const r = edge(s); SW.apply(s, 0, { type: 'conquer', region: r.id }); SW.apply(s, 0, { type: 'doneConquest' });
+    SW.apply(s, 0, { type: 'place', region: r.id, count: 99 }); SW.apply(s, 0, { type: 'endTurn' });
+    SW.apply(s, 1, { type: 'pick', index: 0 }); SW.apply(s, 1, { type: 'doneConquest' }); SW.apply(s, 1, { type: 'endTurn' });
+    const onMap = r.tokens;
+    assert.strictEqual(s.step, 'choose'); SW.apply(s, 0, { type: 'startConquest' });
+    assert.strictEqual(s.players[0].hand, onMap - 1); assert.strictEqual(r.tokens, 1);
+  }
+  // 4. a defender's returned tokens go back on the map at the end of the attacker's turn
+  {
+    const s = fresh('humans', 'alchemist');
+    const [a, b] = (() => { for (const x of s.regions) for (const y of x.nbrs) if (x.border && s.regions[y].terrain !== 'water') return [x, s.regions[y]]; })();
+    SW.apply(s, 0, { type: 'conquer', region: a.id }); SW.apply(s, 0, { type: 'conquer', region: b.id }); SW.apply(s, 0, { type: 'doneConquest' });
+    SW.apply(s, 0, { type: 'place', region: a.id, count: 3 }); SW.apply(s, 0, { type: 'place', region: b.id, count: 99 });
+    const bTok = b.tokens; SW.apply(s, 0, { type: 'endTurn' });
+    s.combos[0] = { race: 'ratmen', power: 'flying', coins: 0 }; SW.apply(s, 1, { type: 'pick', index: 0 });
+    SW.apply(s, 1, { type: 'conquer', region: b.id });
+    assert.strictEqual(s.players[0].hand, bTok - 1);
+    SW.apply(s, 1, { type: 'doneConquest' }); SW.apply(s, 1, { type: 'place', region: b.id, count: 99 }); SW.apply(s, 1, { type: 'endTurn' });
+    assert.strictEqual(s.players[0].hand, 0, 'returned tokens were redeployed');
+    assert.strictEqual(a.tokens, 4 + bTok - 1);
+  }
+  // 5. Stout scores with its power before declining
+  {
+    const s = fresh('humans', 'stout'); s.combos[0] = { race: 'humans', power: 'stout', coins: 0 };
+    const r = edge(s); r.terrain = 'farmland';
+    SW.apply(s, 0, { type: 'conquer', region: r.id }); SW.apply(s, 0, { type: 'doneConquest' });
+    const before = s.players[0].coins; const res = SW.apply(s, 0, { type: 'decline' });
+    assert(res.ok); assert.strictEqual(s.players[0].coins - before, 2, '1 region + 1 Humans farmland bonus');
+    assert(r.declined); assert.strictEqual(s.players[0].active, null);
+  }
+  // 6. your active race may attack your own declined region
+  {
+    const s = fresh('humans', 'alchemist'); const r = edge(s);
+    SW.apply(s, 0, { type: 'conquer', region: r.id }); SW.apply(s, 0, { type: 'doneConquest' }); SW.apply(s, 0, { type: 'place', region: r.id, count: 99 }); SW.apply(s, 0, { type: 'endTurn' });
+    SW.apply(s, 1, { type: 'pick', index: 0 }); SW.apply(s, 1, { type: 'doneConquest' }); SW.apply(s, 1, { type: 'endTurn' });
+    SW.apply(s, 0, { type: 'decline' }); SW.apply(s, 1, { type: 'startConquest' }); SW.apply(s, 1, { type: 'doneConquest' }); SW.apply(s, 1, { type: 'endTurn' });
+    SW.apply(s, 0, { type: 'pick', index: 0 });
+    const info = SW.conquerInfo(s, 0, r.id);
+    assert(info.ok && info.cost === 3, 'own declined region costs 2 + 1 token');
+  }
 }
 console.log('Targeted checks passed.');
 
