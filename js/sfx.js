@@ -20,28 +20,53 @@
     g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol || 0.3, t0 + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + 0.02);
   }
-  function noise(t0, dur, vol, lowpass) {
+  function noise(t0, dur, vol, freq, q, type) {
     const n = Math.floor(ctx.sampleRate * dur), buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
     const s = ctx.createBufferSource(); s.buffer = buf;
-    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lowpass || 1800;
+    const f = ctx.createBiquadFilter(); f.type = type || 'lowpass'; f.frequency.value = freq || 1800; if (q) f.Q.value = q;
     const g = ctx.createGain(); g.gain.value = vol || 0.25;
     s.connect(f); f.connect(g); g.connect(master); s.start(t0);
   }
+  /** plucked string (Karplus-Strong): a lute / harp */
+  function pluck(freq, t0, vol, dur, bright) {
+    const sr = ctx.sampleRate, N = Math.round(sr / freq), len = Math.floor(sr * (dur || 0.9)), buf = ctx.createBuffer(1, len, sr), d = buf.getChannelData(0);
+    const ring = new Float32Array(N); for (let i = 0; i < N; i++) ring[i] = Math.random() * 2 - 1;
+    const damp = bright || 0.5;
+    for (let i = 0; i < len; i++) { const j = i % N, k = (i + 1) % N; d[i] = ring[j]; ring[j] = (ring[j] * (1 - damp) + ring[k] * damp) * 0.996; }
+    const s = ctx.createBufferSource(); s.buffer = buf; const g = ctx.createGain(); g.gain.value = vol || 0.4;
+    s.connect(g); g.connect(master); s.start(t0);
+  }
+  /** a bright, slightly out-of-tune metallic ring: coins, anvils, bells */
+  function metal(freq, t0, dur, vol) {
+    [1, 2.76, 5.4, 8.93].forEach((m, i) => tone(freq * m, t0, dur / (1 + i * 0.7), 'sine', (vol || 0.2) / (1 + i * 0.8)));
+  }
+  /** brass: filtered sawtooth with a slow attack */
+  function horn(freq, t0, dur, vol) {
+    const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(freq * 0.985, t0); o.frequency.linearRampToValueAtTime(freq, t0 + 0.06);
+    f.type = 'lowpass'; f.frequency.setValueAtTime(500, t0); f.frequency.linearRampToValueAtTime(1700, t0 + 0.12); f.Q.value = 2;
+    g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(vol || 0.2, t0 + 0.07); g.gain.setValueAtTime(vol || 0.2, t0 + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(f); f.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+  function drum(t0, vol, pitch) { tone(pitch || 95, t0, 0.35, 'sine', vol || 0.6, 42); noise(t0, 0.08, (vol || 0.6) * 0.3, 500); }
+
+  // D dorian lute notes
+  const D3 = 146.8, A3 = 220, D4 = 293.7, F4 = 349.2, G4 = 392, A4 = 440, C5 = 523.3, D5 = 587.3;
 
   const SOUNDS = {
-    click: (t) => { tone(1500, t, 0.04, 'sine', 0.16); },
-    tap: (t) => { tone(700, t, 0.05, 'triangle', 0.18); },
-    conquer: (t) => { tone(150, t, 0.2, 'sine', 0.5, 55); noise(t, 0.12, 0.3, 900); },
-    coin: (t) => { tone(988, t, 0.09, 'triangle', 0.22); tone(1319, t + 0.08, 0.16, 'triangle', 0.22); },
-    dice: (t) => { for (let i = 0; i < 6; i++) noise(t + i * 0.055 + Math.random() * 0.015, 0.03, 0.3, 2600); tone(330, t + 0.36, 0.12, 'triangle', 0.15); },
-    pick: (t) => { [523, 659, 784].forEach((f, i) => tone(f, t + i * 0.07, 0.14, 'triangle', 0.2)); },
-    decline: (t) => { tone(392, t, 0.18, 'triangle', 0.2); tone(262, t + 0.15, 0.3, 'triangle', 0.2); },
-    magic: (t) => { [880, 1175, 1568].forEach((f, i) => tone(f, t + i * 0.06, 0.25, 'sine', 0.14)); },
-    build: (t) => { noise(t, 0.08, 0.3, 700); tone(220, t, 0.12, 'square', 0.1, 150); },
-    turn: (t) => { tone(659, t, 0.35, 'sine', 0.2); tone(988, t + 0.12, 0.5, 'sine', 0.15); },
-    win: (t) => { [523, 659, 784, 1047].forEach((f, i) => tone(f, t + i * 0.13, 0.4, 'triangle', 0.22)); },
-    error: (t) => { tone(130, t, 0.14, 'square', 0.12); },
+    click: (t) => { noise(t, 0.035, 0.55, 1400, 4, 'bandpass'); tone(330, t, 0.05, 'triangle', 0.12, 220); }, // a knock on wood
+    tap: (t) => { pluck(D4, t, 0.3, 0.35, 0.6); },
+    conquer: (t) => { drum(t, 0.7, 90); noise(t + 0.02, 0.18, 0.25, 3200, 1, 'highpass'); metal(1800, t + 0.02, 0.35, 0.09); }, // drum, then steel on shield
+    coin: (t) => { metal(2300, t, 0.3, 0.14); metal(3100, t + 0.07, 0.4, 0.12); },
+    dice: (t) => { for (let i = 0; i < 7; i++) noise(t + i * 0.05 + Math.random() * 0.02, 0.04, 0.5, 1100 + Math.random() * 500, 3, 'bandpass'); drum(t + 0.4, 0.25, 150); },
+    pick: (t) => { [D4, F4, A4, D5].forEach((f, i) => pluck(f, t + i * 0.075, 0.32, 0.8, 0.5)); },
+    decline: (t) => { pluck(A3, t, 0.4, 0.8, 0.45); pluck(F4 * 0.5, t + 0.18, 0.4, 1.0, 0.45); pluck(D3, t + 0.4, 0.45, 1.2, 0.4); },
+    magic: (t) => { [D4, A4, D5, C5 * 1.5].forEach((f, i) => { pluck(f, t + i * 0.09, 0.22, 1.2, 0.35); }); metal(1568, t + 0.25, 0.8, 0.07); },
+    build: (t) => { noise(t, 0.05, 0.6, 900); metal(900, t, 0.5, 0.18); noise(t + 0.22, 0.05, 0.6, 900); metal(1000, t + 0.22, 0.5, 0.15); }, // hammer on anvil
+    turn: (t) => { horn(D3 * 2, t, 0.28, 0.18); horn(A3 * 2, t + 0.3, 0.55, 0.2); },
+    win: (t) => { horn(D3 * 2, t, 0.3, 0.2); horn(A3 * 2, t + 0.28, 0.3, 0.2); horn(D4 * 2, t + 0.56, 0.9, 0.22); horn(F4 * 2, t + 0.56, 0.9, 0.14); drum(t + 0.56, 0.5, 80); },
+    error: (t) => { tone(110, t, 0.15, 'triangle', 0.25, 70); noise(t, 0.05, 0.3, 400); }, // a dull thud
   };
   let lastAt = {};
   function play(name) {
