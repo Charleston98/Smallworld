@@ -57,47 +57,140 @@
   const rnd = (n) => Math.floor(Math.random() * n);
   const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
-  /* ---------------------------------------------------------------- map */
-  function neighborsOf(col, row, w, h) {
-    const odd = row & 1;
-    const d = odd
-      ? [[1, 0], [-1, 0], [1, -1], [0, -1], [1, 1], [0, 1]]
-      : [[1, 0], [-1, 0], [0, -1], [-1, -1], [0, 1], [-1, 1]];
+  /* ---------------------------------------------------------------- map
+   * An irregular continent: jittered points → Voronoi cells (clipped half-plane by
+   * half-plane, tracking which neighbour made each edge) → a connected blob of N
+   * land cells grown outwards from the middle. The rest of the grid is open sea. */
+  const CELL = 88;
+  const MIN_EDGE = 8; // shorter shared edges don't count as "bordering"
+
+  function clipPoly(poly, nx, ny, d, label) {
     const out = [];
-    for (const [dc, dr] of d) {
-      const c = col + dc, r = row + dr;
-      if (c >= 0 && c < w && r >= 0 && r < h) out.push(r * w + c);
+    for (let k = 0; k < poly.length; k++) {
+      const a = poly[k], b = poly[(k + 1) % poly.length];
+      const fa = nx * a.x + ny * a.y - d, fb = nx * b.x + ny * b.y - d;
+      const ain = fa <= 0, bin = fb <= 0;
+      if (ain && bin) out.push(a);
+      else if (ain) { out.push(a); const t = fa / (fa - fb); out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, l: label }); }
+      else if (bin) { const t = fa / (fa - fb); out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, l: a.l }); }
     }
     return out;
   }
 
+  function voronoi(pts, W, H) {
+    return pts.map((p, i) => {
+      let poly = [{ x: 0, y: 0, l: -1 }, { x: W, y: 0, l: -1 }, { x: W, y: H, l: -1 }, { x: 0, y: H, l: -1 }];
+      const order = pts.map((q, j) => j).filter((j) => j !== i)
+        .sort((a, b) => Math.hypot(pts[a][0] - p[0], pts[a][1] - p[1]) - Math.hypot(pts[b][0] - p[0], pts[b][1] - p[1]));
+      for (const j of order) {
+        const q = pts[j];
+        poly = clipPoly(poly, 2 * (q[0] - p[0]), 2 * (q[1] - p[1]), q[0] * q[0] + q[1] * q[1] - p[0] * p[0] - p[1] * p[1], j);
+        if (poly.length < 3) break;
+      }
+      return poly;
+    });
+  }
+
+  function centroid(poly) {
+    let a = 0, cx = 0, cy = 0;
+    for (let k = 0; k < poly.length; k++) {
+      const p = poly[k], q = poly[(k + 1) % poly.length];
+      const c = p.x * q.y - q.x * p.y;
+      a += c; cx += (p.x + q.x) * c; cy += (p.y + q.y) * c;
+    }
+    return a ? [cx / (3 * a), cy / (3 * a)] : [poly[0].x, poly[0].y];
+  }
+
   function genMap(n) {
     const [w, h] = SIZES[n];
-    const total = w * h;
-    const nWater = Math.round(total * 0.12);
-    const nMount = Math.round(total * 0.14);
-    const pool = [];
-    for (let i = 0; i < nWater; i++) pool.push('water');
-    for (let i = 0; i < nMount; i++) pool.push('mountain');
-    const basic = ['farmland', 'forest', 'hill', 'swamp'];
-    for (let i = 0; pool.length < total; i++) pool.push(basic[i % 4]);
-    shuffle(pool);
-    const regions = pool.map((terrain, id) => {
-      const col = id % w, row = Math.floor(id / w);
+    const N = w * h;
+    const cols = w + 4, rows = h + 3, W = cols * CELL, H = rows * CELL;
+    let pts = [];
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) pts.push([(i + 0.5 + (Math.random() - 0.5) * 0.7) * CELL, (j + 0.5 + (Math.random() - 0.5) * 0.7) * CELL]);
+    let cells = voronoi(pts, W, H);
+    for (let it = 0; it < 2; it++) { pts = cells.map(centroid); cells = voronoi(pts, W, H); } // Lloyd relaxation: evens out sizes
+
+    // adjacency between cells (shared edge long enough) and which cells touch the outer rectangle
+    const adj = cells.map(() => new Set()), edge = cells.map(() => false);
+    cells.forEach((poly, i) => poly.forEach((a, k) => {
+      const b = poly[(k + 1) % poly.length];
+      if (a.l < 0) edge[i] = true;
+      else if (Math.hypot(b.x - a.x, b.y - a.y) >= MIN_EDGE) { adj[i].add(a.l); adj[a.l].add(i); }
+    }));
+
+    // grow a lumpy, connected landmass outwards from the centre
+    const cx = W / 2, cy = H / 2, ax = w * CELL * 0.62, ay = h * CELL * 0.62;
+    const noise = pts.map(() => Math.random());
+    const score = (i) => ((pts[i][0] - cx) / ax) ** 2 + ((pts[i][1] - cy) / ay) ** 2 + noise[i] * 0.45;
+    let seed = 0;
+    pts.forEach((p, i) => { if (Math.hypot(p[0] - cx, p[1] - cy) < Math.hypot(pts[seed][0] - cx, pts[seed][1] - cy)) seed = i; });
+    const land = new Set([seed]);
+    while (land.size < N) {
+      const cand = [];
+      land.forEach((i) => adj[i].forEach((j) => { if (!land.has(j) && !edge[j]) cand.push(j); }));
+      const uniq = [...new Set(cand)].sort((a, b) => score(a) - score(b));
+      land.add(uniq[Math.min(uniq.length - 1, Math.random() < 0.12 ? rnd(2) : 0)]);
+    }
+
+    // order regions top-to-bottom, left-to-right; snap shared corners to identical coordinates
+    const ids = [...land].sort((a, b) => Math.round(pts[a][1] / CELL) - Math.round(pts[b][1] / CELL) || pts[a][0] - pts[b][0]);
+    const idOf = new Map(ids.map((c, k) => [c, k]));
+    const canon = [];
+    const snap = (x, y) => {
+      for (const c of canon) if (Math.hypot(c[0] - x, c[1] - y) < 0.8) return c;
+      const c = [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+      canon.push(c); return c;
+    };
+
+    const terrains = [];
+    const nWater = Math.round(N * 0.12), nMount = Math.round(N * 0.14), basic = ['farmland', 'forest', 'hill', 'swamp'];
+    for (let i = 0; i < nWater; i++) terrains.push('water');
+    for (let i = 0; i < nMount; i++) terrains.push('mountain');
+    for (let i = 0; terrains.length < N; i++) terrains.push(basic[i % 4]);
+    shuffle(terrains);
+
+    const regions = ids.map((c, id) => {
+      const poly = cells[c].map((v) => snap(v.x, v.y));
+      const [mx, my] = centroid(poly.map((p) => ({ x: p[0], y: p[1] })));
+      const nbrs = [...adj[c]].filter((j) => land.has(j)).map((j) => idOf.get(j)).sort((a, b) => a - b);
       return {
-        id, col, row, terrain,
-        magic: false, tribe: 0,
-        owner: null, tokens: 0, declined: false,
-        nbrs: neighborsOf(col, row, w, h),
-        border: col === 0 || row === 0 || col === w - 1 || row === h - 1,
+        id, terrain: terrains[id], magic: false, tribe: 0, owner: null, tokens: 0, declined: false,
+        x: Math.round(mx * 10) / 10, y: Math.round(my * 10) / 10, poly, nbrs,
+        border: [...adj[c]].some((j) => !land.has(j)),
       };
     });
+
+    // keep every non-water region reachable without crossing water (so no one is walled off)
+    const reach = () => {
+      const comp = new Array(N).fill(-1); let k = 0;
+      regions.forEach((r) => {
+        if (r.terrain === 'water' || comp[r.id] >= 0) return;
+        const q = [r.id]; comp[r.id] = k;
+        while (q.length) { const u = q.pop(); regions[u].nbrs.forEach((v) => { if (regions[v].terrain !== 'water' && comp[v] < 0) { comp[v] = k; q.push(v); } }); }
+        k++;
+      });
+      return { comp, k };
+    };
+    for (let guard = 0; guard < 50; guard++) {
+      const { comp, k } = reach();
+      if (k <= 1) break;
+      const bridge = regions.filter((r) => r.terrain === 'water' && new Set(r.nbrs.filter((v) => comp[v] >= 0).map((v) => comp[v])).size >= 2);
+      const pick = bridge.length ? bridge[rnd(bridge.length)] : regions.filter((r) => r.terrain === 'water' && r.nbrs.some((v) => comp[v] >= 0))[0];
+      if (!pick) break;
+      pick.terrain = basic[rnd(4)];
+    }
+
     for (const r of regions) {
       if (r.terrain === 'water') continue;
       if (Math.random() < 0.12) r.magic = true;
       if (Math.random() < 0.28) r.tribe = 1;
     }
-    return { w, h, regions };
+
+    // view box: tight around the land plus a margin of sea
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    regions.forEach((r) => r.poly.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }));
+    const M = 64;
+    return { vb: [Math.floor(x0 - M), Math.floor(y0 - M), Math.ceil(x1 - x0 + 2 * M), Math.ceil(y1 - y0 + 2 * M)], regions };
   }
 
   /* -------------------------------------------------------------- combos */
@@ -121,7 +214,7 @@
     if (n < 2 || n > 5) throw new Error('Need 2-5 players');
     const map = genMap(n);
     const s = {
-      v: 1, phase: 'play', w: map.w, h: map.h, regions: map.regions,
+      v: 2, phase: 'play', vb: map.vb, regions: map.regions,
       players: names.map((name, i) => ({
         name, color: PLAYER_COLORS[i], coins: START_COINS, hand: 0, active: null, declined: null,
       })),

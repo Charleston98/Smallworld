@@ -201,56 +201,139 @@
     </div>`;
   }
 
+  /* ---- map drawing: hand-drawn look from the region polygons ------------------------ */
+  const prng = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+  const f1 = (n) => (Math.round(n * 10) / 10);
+  const inPoly = (x, y, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+
+  // a border is bent the same way from both sides because the bend depends only on its two endpoints
+  function edgePath(a, b, coast) {
+    const flip = a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]);
+    const p = flip ? b : a, q = flip ? a : b;
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (len < 3) return `L${f1(b[0])} ${f1(b[1])}`;
+    const r = prng(hash(`${p[0]},${p[1]},${q[0]},${q[1]}`));
+    const nx = -(q[1] - p[1]) / len, ny = (q[0] - p[0]) / len;
+    const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+    const at = (x, y, k) => [x + nx * k, y + ny * k];
+    if (!coast) {
+      const amp = Math.min(9, len * 0.16), c = at(mx, my, (r() - 0.5) * 4 * amp);
+      return `Q${f1(c[0])} ${f1(c[1])} ${f1(b[0])} ${f1(b[1])}`;
+    }
+    const amp = Math.min(15, len * 0.3);
+    const M = at(mx, my, (r() - 0.5) * 2 * amp);
+    const c1 = at((p[0] + M[0]) / 2, (p[1] + M[1]) / 2, (r() - 0.5) * 2 * amp), c2 = at((M[0] + q[0]) / 2, (M[1] + q[1]) / 2, (r() - 0.5) * 2 * amp);
+    const s1 = `Q${f1(c1[0])} ${f1(c1[1])} ${f1(M[0])} ${f1(M[1])}`, s2 = `Q${f1(c2[0])} ${f1(c2[1])} ${f1(q[0])} ${f1(q[1])}`;
+    return flip ? `Q${f1(c2[0])} ${f1(c2[1])} ${f1(M[0])} ${f1(M[1])}Q${f1(c1[0])} ${f1(c1[1])} ${f1(p[0])} ${f1(p[1])}` : s1 + s2;
+  }
+
+  const DECOR = { farmland: ['tc-farmland', 14, 5], forest: ['tc-forest', 16, 6], hill: ['tc-hill', 17, 4], mountain: ['tc-mountain', 22, 4], swamp: ['tc-swamp', 16, 4], water: ['tc-water', 17, 3] };
+  let geoCache = { key: '', geo: null };
+
+  function mapGeometry(s) {
+    const key = s.vb.join(',') + '|' + s.regions.length + '|' + s.regions[0].x + ',' + s.regions[0].y + '|' + s.regions.map((r) => r.terrain[0]).join('');
+    if (geoCache.key === key) return geoCache.geo;
+    const R = s.regions;
+    const uses = new Map(); // how many regions use each edge → 1 means coastline
+    const ek = (a, b) => (a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]) ? `${a}|${b}` : `${b}|${a}`);
+    R.forEach((r) => r.poly.forEach((a, k) => { const key2 = ek(a, r.poly[(k + 1) % r.poly.length]); uses.set(key2, (uses.get(key2) || 0) + 1); }));
+    const geo = { paths: [], decor: [], sea: [] };
+    R.forEach((r) => {
+      let d = `M${f1(r.poly[0][0])} ${f1(r.poly[0][1])}`;
+      r.poly.forEach((a, k) => { const b = r.poly[(k + 1) % r.poly.length]; d += edgePath(a, b, uses.get(ek(a, b)) === 1); });
+      geo.paths.push(d + 'Z');
+      // scatter little drawings of the terrain, keeping the middle clear for tokens
+      const [icon, size, count] = DECOR[r.terrain], rand = prng(r.id * 7919 + 13);
+      const inset = r.poly.map(([x, y]) => [r.x + (x - r.x) * 0.76, r.y + (y - r.y) * 0.76]);
+      const xs = inset.map((p) => p[0]), ys = inset.map((p) => p[1]);
+      const placed = [];
+      for (let t = 0; t < 120 && placed.length < count; t++) {
+        const x = Math.min(...xs) + rand() * (Math.max(...xs) - Math.min(...xs)), y = Math.min(...ys) + rand() * (Math.max(...ys) - Math.min(...ys));
+        if (!inPoly(x, y, inset) || Math.hypot(x - r.x, y - r.y) < 27 || placed.some((p) => Math.hypot(p[0] - x, p[1] - y) < size * 1.15)) continue;
+        placed.push([x, y]);
+      }
+      placed.sort((a, b) => a[1] - b[1]).forEach(([x, y]) => geo.decor.push({ r: r.id, icon, size, x: f1(x - size / 2), y: f1(y - size / 2) }));
+    });
+    // the sea: waves, a few ships, a compass rose — all kept off the land
+    const [vx, vy, vw, vh] = s.vb, rand = prng(hash(key));
+    const farFromLand = (x, y, d) => R.every((r) => Math.hypot(r.x - x, r.y - y) > d && !inPoly(x, y, r.poly));
+    for (let t = 0; t < 400 && geo.sea.filter((e) => e.k === 'wave').length < 16; t++) {
+      const x = vx + 12 + rand() * (vw - 24), y = vy + 12 + rand() * (vh - 24);
+      if (farFromLand(x, y, 84) && geo.sea.every((e) => Math.hypot(e.x - x, e.y - y) > 60)) geo.sea.push({ k: 'wave', x: f1(x), y: f1(y) });
+    }
+    for (let t = 0, ships = 0; t < 400 && ships < 3; t++) {
+      const x = vx + 24 + rand() * (vw - 48), y = vy + 24 + rand() * (vh - 48);
+      if (farFromLand(x, y, 96) && geo.sea.every((e) => Math.hypot(e.x - x, e.y - y) > 90)) { geo.sea.push({ k: 'ship', x: f1(x), y: f1(y), flip: rand() < 0.5 }); ships++; }
+    }
+    const corners = [[vx + 50, vy + 50], [vx + vw - 50, vy + 50], [vx + 50, vy + vh - 50], [vx + vw - 50, vy + vh - 50]];
+    const best = corners.map((c) => [Math.min(...R.map((r) => Math.hypot(r.x - c[0], r.y - c[1]))), c]).sort((a, b) => b[0] - a[0])[0][1];
+    geo.compass = best;
+    geoCache = { key, geo };
+    return geo;
+  }
+
   function boardHTML(s, myTurn) {
-    const SZ = 42, W = Math.sqrt(3) * SZ, pad = 8;
-    const vw = W * (s.w + 0.5) + pad * 2;
-    const vh = SZ * 1.5 * (s.h - 1) + SZ * 2 + pad * 2;
+    const [vx, vy, vw, vh] = s.vb;
     const me = session.me;
     const myP = s.players[me];
-    const pts = (cx, cy, rad) => [0, 1, 2, 3, 4, 5].map((k) => { const a = Math.PI / 180 * (60 * k - 30); return `${(cx + rad * Math.cos(a)).toFixed(1)},${(cy + rad * Math.sin(a)).toFixed(1)}`; }).join(' ');
+    const geo = mapGeometry(s);
     const tw = 40, th = 45;
-    let out = `<svg class="board" viewBox="0 0 ${vw.toFixed(0)} ${vh.toFixed(0)}" role="img" aria-label="Game board"><defs>`;
+    let out = `<svg class="board" viewBox="${vx} ${vy} ${vw} ${vh}" role="img" aria-label="Game map"><defs>`;
     for (const t in TERRAIN) out += `<pattern id="tex-${t}" patternUnits="userSpaceOnUse" width="64" height="64"><image href="${ART}tex-${t}.svg" width="64" height="64"/></pattern>`;
-    out += '</defs>';
-    for (const r of s.regions) {
-      const cx = pad + W * (r.col + 0.5 * (r.row & 1)) + W / 2;
-      const cy = pad + SZ * 1.5 * r.row + SZ;
+    out += `<radialGradient id="vig" cx="50%" cy="50%" r="75%"><stop offset="55%" stop-color="#3b2a14" stop-opacity="0"/><stop offset="100%" stop-color="#3b2a14" stop-opacity=".38"/></radialGradient></defs>`;
+    // sea
+    out += `<rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="#a9c8c9"/><rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="url(#tex-water)" opacity=".22"/>`;
+    for (const e of geo.sea) {
+      if (e.k === 'wave') out += `<use href="#t-water" x="${e.x - 12}" y="${e.y - 12}" width="24" height="24" style="color:#2f6f8f" opacity=".42"/>`;
+      else out += `<g transform="translate(${e.x} ${e.y}) scale(${e.flip ? -1 : 1} 1)" opacity=".72" fill="#3a2a1a"><path d="M-16 5h32l-6 9h-20Z"/><rect x="-1" y="-17" width="2" height="22"/><path d="M2-15 14 2H2ZM-3-11-12 2h9Z" fill="#efe2c2" stroke="#3a2a1a" stroke-width="1.2"/><path d="M-22 18q5-4 10 0t10 0 10 0 10 0" fill="none" stroke="#2f6f8f" stroke-width="1.6" stroke-linecap="round"/></g>`;
+    }
+    const [kx, ky] = geo.compass;
+    out += `<g transform="translate(${kx} ${ky})" opacity=".65" style="color:#3a2a1a"><circle r="30" fill="none" stroke="currentColor" stroke-width="1.4"/><circle r="24" fill="none" stroke="currentColor" stroke-width=".7" stroke-dasharray="2 3"/><path d="M0-34 7-7 34 0 7 7 0 34-7 7-34 0-7-7Z" fill="currentColor"/><path d="M0-22 4-4 22 0 4 4 0 22-4 4-22 0-4-4Z" fill="#efe2c2" transform="rotate(45)"/><text y="-40" text-anchor="middle" font-family="Cinzel,serif" font-weight="700" font-size="13" fill="currentColor">N</text></g>`;
+    // coast glow, then land
+    out += `<path d="${geo.paths.join('')}" fill="#efe2c2" stroke="#efe2c2" stroke-width="13" stroke-linejoin="round" opacity=".85"/>`;
+    out += `<path d="${geo.paths.join('')}" fill="none" stroke="#2b1d12" stroke-width="3.4" stroke-linejoin="round" opacity=".28" transform="translate(2.5 3.5)"/>`;
+
+    const groups = s.regions.map((r) => {
       const T = TERRAIN[r.terrain];
-      let cls = 'hex', badge = '', tip = `${T.label}${r.magic ? ' · magic source' : ''}${r.border ? ' · map edge' : ''}`;
+      let cls = 'hex', badge = '', tip = `${T.label}${r.magic ? ' · magic source' : ''}${r.border ? ' · coast' : ''}`;
       if (r.tribe) tip += ' · lost tribe';
       if (r.owner !== null) {
         const o = s.players[r.owner];
         tip += ` — ${o.name}: ${r.tokens} ${r.declined ? 'declined ' : ''}token${r.tokens > 1 ? 's' : ''}`;
       }
+      let hot = false;
       if (myTurn && s.step === 'conquer') {
         const info = SW.conquerInfo(s, me, r.id);
         if (info.ok) {
           const afford = myP.hand >= info.cost;
           const roll = SW.canRoll(s, me, info.cost) && (myP.hand + 3 >= info.cost);
-          if (afford || roll) cls += afford ? ' afford' : ' roll';
+          if (afford || roll) { cls += afford ? ' afford' : ' roll'; hot = true; }
           tip += ` — costs ${info.cost}${afford ? '' : roll ? ' (needs the die)' : ' (too expensive)'}`;
-          badge = `<g class="cost"><circle cx="${cx}" cy="${cy + 29}" r="9"/><text x="${cx}" y="${cy + 29.5}">${info.cost}</text></g>`;
+          badge = `<g class="cost"><circle cx="${r.x}" cy="${r.y + 31}" r="9.5"/><text x="${r.x}" y="${r.y + 31.5}">${info.cost}</text></g>`;
         }
-      } else if (myTurn && s.step === 'redeploy' && r.owner === me && !r.declined) {
-        cls += ' mine';
-      }
+      } else if (myTurn && s.step === 'redeploy' && r.owner === me && !r.declined) { cls += ' mine'; hot = true; }
       let tok = '';
       if (r.owner !== null) {
         const o = s.players[r.owner];
         const rc = r.declined ? o.declined : o.active;
-        const x0 = cx - tw / 2, y0 = cy - th * 0.6;
-        tok = `<g class="tok"><image href="${tokenImg(r.owner, r.declined)}" x="${x0}" y="${y0}" width="${tw}" height="${th}"/>
+        const x0 = r.x - tw / 2, y0 = r.y - th * 0.6;
+        tok = `<g class="tok"><image href="${tokenImg(r.owner, r.declined)}" x="${f1(x0)}" y="${f1(y0)}" width="${tw}" height="${th}"/>
           <use href="#${rc ? 'r-' + rc.race + '-sm' : 'i-helm'}" x="${(x0 + tw * 0.281).toFixed(1)}" y="${(y0 + th * 0.244).toFixed(1)}" width="${(tw * 0.438).toFixed(1)}" height="${(th * 0.39).toFixed(1)}" style="color:#2b1d12"/>
           <text class="n" x="${(x0 + tw * 52 / 64).toFixed(1)}" y="${(y0 + th * 60 / 72 + 0.5).toFixed(1)}">${r.tokens}</text></g>`;
       } else if (r.tribe) {
-        tok = `<use class="tribe" href="#mk-tribe" x="${cx - 15}" y="${cy - 18}" width="30" height="30"/>`;
+        tok = `<use class="tribe" href="#mk-tribe" x="${f1(r.x - 17)}" y="${f1(r.y - 20)}" width="34" height="34"/>`;
       }
-      out += `<g class="${cls}" data-r="${r.id}"><title>${esc(tip)}</title>
-        <polygon points="${pts(cx, cy, SZ - 1.5)}" fill="url(#tex-${r.terrain})"/>
-        <use class="ter" href="#tc-${r.terrain}" x="${cx - SZ * 0.86}" y="${cy - 9}" width="18" height="18"/>
-        ${r.magic ? `<use class="mag" href="#mk-magic" x="${cx + SZ * 0.86 - 18}" y="${cy - 9}" width="18" height="18"/>` : ''}
+      const decor = geo.decor.filter((d) => d.r === r.id).map((d) => `<use href="#${d.icon}" x="${d.x}" y="${d.y}" width="${d.size}" height="${d.size}"/>`).join('');
+      const g = `<g class="${cls}" data-r="${r.id}"><title>${esc(tip)}</title>
+        <path class="land" d="${geo.paths[r.id]}" fill="url(#tex-${r.terrain})"/>
+        <g class="decor">${decor}</g>
+        ${r.magic ? `<use class="mag" href="#mk-magic" x="${f1(r.x + 4)}" y="${f1(r.y - 47)}" width="22" height="22"/>` : ''}
         ${tok}${badge}</g>`;
-    }
+      return { g, hot };
+    });
+    // highlighted regions last so their outline is never hidden by a neighbour
+    out += groups.filter((x) => !x.hot).map((x) => x.g).join('') + groups.filter((x) => x.hot).map((x) => x.g).join('');
+    out += `<rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="url(#vig)" pointer-events="none"/>`;
     return out + '</svg>';
   }
 

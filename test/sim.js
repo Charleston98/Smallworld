@@ -94,3 +94,34 @@ console.log(`OK: ${games} random games finished. Avg winning score ${(coins / ga
   assert.strictEqual(SW.conquerInfo(s, 0, inner.id).ok, flying);
 }
 console.log('Targeted checks passed.');
+
+// Map generator invariants over many random maps
+{
+  const area = (poly) => Math.abs(poly.reduce((a, p, k) => { const q = poly[(k + 1) % poly.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+  let minA = 1e9, maxA = 0, maxVerts = 0, borders = 0, maps = 0;
+  for (let n = 2; n <= 5; n++) for (let g = 0; g < 150; g++) {
+    const s = SW.newGame(Array.from({ length: n }, (_, i) => 'P' + i));
+    const R = s.regions;
+    assert.strictEqual(R.length, SW.SIZES[n][0] * SW.SIZES[n][1], 'region count');
+    R.forEach((r) => {
+      assert(r.poly.length >= 3, 'degenerate polygon');
+      assert(r.nbrs.length >= 1, 'isolated region');
+      r.nbrs.forEach((v) => assert(R[v].nbrs.includes(r.id), 'asymmetric adjacency'));
+      const a = area(r.poly); minA = Math.min(minA, a); maxA = Math.max(maxA, a); maxVerts = Math.max(maxVerts, r.poly.length);
+    });
+    // whole landmass connected
+    const seen = new Set([0]), q = [0];
+    while (q.length) { const u = q.pop(); R[u].nbrs.forEach((v) => { if (!seen.has(v)) { seen.add(v); q.push(v); } }); }
+    assert.strictEqual(seen.size, R.length, 'land not connected');
+    // non-water regions connected without crossing water
+    const dry = R.filter((r) => r.terrain !== 'water');
+    const s2 = new Set([dry[0].id]), q2 = [dry[0].id];
+    while (q2.length) { const u = q2.pop(); R[u].nbrs.forEach((v) => { if (R[v].terrain !== 'water' && !s2.has(v)) { s2.add(v); q2.push(v); } }); }
+    assert.strictEqual(s2.size, dry.length, 'dry land split by water');
+    assert(R.some((r) => r.border && r.terrain !== 'water'), 'no dry border region');
+    borders += R.filter((r) => r.border).length / R.length; maps++;
+    const [vx, vy, vw, vh] = s.vb;
+    assert(vw > 300 && vh > 250 && R.every((r) => r.poly.every(([x, y]) => x >= vx && x <= vx + vw && y >= vy && y <= vy + vh)), 'view box');
+  }
+  console.log(`Map checks passed on ${maps} maps. Region area ${Math.round(minA)}–${Math.round(maxA)}, max ${maxVerts} vertices, avg ${(100 * borders / maps).toFixed(0)}% of regions on the coast.`);
+}

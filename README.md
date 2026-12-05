@@ -56,6 +56,10 @@ peer-to-peer traffic), add a TURN relay in [`js/config.js`](js/config.js). You c
 - **Decline** your race when it runs out of steam: one token per region stays (still scoring),
   and you pick a fresh race next turn.
 
+The map is generated fresh every game: an irregular island (Voronoi regions with hand-drawn,
+wobbly borders and a rugged coast) with 20 / 24 / 28 / 32 regions for 2 / 3 / 4 / 5 players
+(`SIZES` in `js/engine.js`). Hover a race card to zoom it.
+
 The in-game *Rules* button has the same summary. Race and power tables are at the top of
 [`js/engine.js`](js/engine.js) – adding or rebalancing one is a few lines.
 
