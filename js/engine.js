@@ -25,7 +25,7 @@
     { id: 'skeletons', name: 'Skeletons', icon: '💀', tokens: 6, desc: '+1 token to redeploy per 2 occupied regions conquered.' },
     { id: 'ratmen',    name: 'Ratmen',    icon: '🐀', tokens: 8, desc: 'Just very, very many tokens.' },
     { id: 'tritons',   name: 'Tritons',   icon: '🧜', tokens: 6, desc: 'Regions next to water cost 1 less.' },
-    { id: 'wizards',   name: 'Wizards',   icon: '🧙', tokens: 5, desc: '+1 coin per Magic ✨ region you hold.' },
+    { id: 'wizards',   name: 'Wizards',   icon: '🧙', tokens: 5, desc: '+1 coin per Magic region (crystal) you hold.' },
     { id: 'ghouls',    name: 'Ghouls',    icon: '🧟', tokens: 5, desc: 'In decline, keeps ALL its tokens on the map.' },
   ];
 

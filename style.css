@@ -81,8 +81,9 @@ button.sr-card { transform-origin: 50% 0; position: relative; z-index: 1; }
 button.sr-card:first-child { transform-origin: 0 0; }
 button.sr-card:last-child { transform-origin: 100% 0; }
 /* hover / keyboard focus: blow the card up so the small rules text is easy to read */
+@media (hover: hover) and (max-height: 820px) { button.sr-card:hover, button.sr-card:focus-visible { transform: scale(2.7) !important; } }
 @media (hover: hover) {
-  button.sr-card:hover, button.sr-card:focus-visible { transform: scale(1.9); z-index: 30; filter: drop-shadow(0 12px 22px #000c); outline: none; }
+  button.sr-card:hover, button.sr-card:focus-visible { transform: scale(3.4); z-index: 30; filter: drop-shadow(0 12px 22px #000c); outline: none; }
   button.sr-card.pickable:hover { filter: drop-shadow(0 0 10px var(--gold)) drop-shadow(0 12px 22px #000c); }
 }
 .sr-card__coins .more { font: 700 11px/22px Cinzel, serif; color: var(--ink); margin-left: 2px; }
@@ -93,7 +94,8 @@ button.sr-card:last-child { transform-origin: 100% 0; }
 svg.board { width: 100%; height: auto; display: block; max-height: 76vh; }
 .hex path.land { stroke: #2b1d12; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
 .hex text { pointer-events: none; text-anchor: middle; dominant-baseline: central; }
-.hex .tok text.n { font: 700 8.5px Cinzel, serif; fill: #efe2c2; }
+.hex .tok text.n { font: 700 11px Cinzel, serif; fill: #efe2c2; }
+.hex .tok .ghost { filter: grayscale(1); opacity: .6; }
 .hex .decor, .hex .mag, .hex .tribe, .hex .tok { pointer-events: none; }
 .hex .decor { opacity: .95; }
 .hex .cost circle { fill: #efe2c2; stroke: #2b1d12; stroke-width: 1.6; }

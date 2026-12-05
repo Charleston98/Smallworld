@@ -89,6 +89,7 @@
         <p><button class="sr-btn sr-btn--secondary" id="local">Start local game</button></p>
       </div>
       <p class="row"><button class="sr-btn sr-btn--secondary" id="rules">${ic('i-book')} How to play</button></p>
+      <p class="small muted" style="text-align:center">Build ${esc(window.SR_BUILD || 'dev')}</p>
     </div>`;
 
     const getName = () => {
@@ -195,8 +196,8 @@
       <img class="ptok" src="${tokenImg(i)}" alt="">
       <div class="bd">
         <div class="hd"><span>${esc(p.name)}</span>${you ? '<span class="tag you">you</span>' : ''}${seat && !seat.connected ? '<span class="tag off">offline</span>' : ''}<span class="coins">${coin} ${p.coins}</span></div>
-        <div class="rw">${act ? `${portrait(act.race, p.name)}${seal(act.power)}<span class="rt"><b>${esc(power(act.power).name)} ${esc(race(act.race).name)}</b><br>${onBoard} on map${p.hand ? `, ${p.hand} in hand` : ''}</span>` : '<i>no active race</i>'}</div>
-        ${p.declined ? `<div class="rw dec">${portrait(p.declined.race, p.name, 'ghost')} ${esc(race(p.declined.race).name)} in decline · ${held.filter((r) => r.declined).length} region(s)</div>` : ''}
+        <div class="rw">${act ? `${portrait(act.race, act.power)}${seal(act.power)}<span class="rt"><b>${esc(power(act.power).name)} ${esc(race(act.race).name)}</b><br>${onBoard} on map${p.hand ? `, ${p.hand} in hand` : ''}</span>` : '<i>no active race</i>'}</div>
+        ${p.declined ? `<div class="rw dec">${portrait(p.declined.race, p.declined.power, 'ghost')} ${esc(race(p.declined.race).name)} in decline · ${held.filter((r) => r.declined).length} region(s)</div>` : ''}
       </div>
     </div>`;
   }
@@ -249,7 +250,7 @@
       const placed = [];
       for (let t = 0; t < 120 && placed.length < count; t++) {
         const x = Math.min(...xs) + rand() * (Math.max(...xs) - Math.min(...xs)), y = Math.min(...ys) + rand() * (Math.max(...ys) - Math.min(...ys));
-        if (!inPoly(x, y, inset) || Math.hypot(x - r.x, y - r.y) < 27 || placed.some((p) => Math.hypot(p[0] - x, p[1] - y) < size * 1.15)) continue;
+        if (!inPoly(x, y, inset) || Math.hypot(x - r.x, y - r.y) < 34 || placed.some((p) => Math.hypot(p[0] - x, p[1] - y) < size * 1.15)) continue;
         placed.push([x, y]);
       }
       placed.sort((a, b) => a[1] - b[1]).forEach(([x, y]) => geo.decor.push({ r: r.id, icon, size, x: f1(x - size / 2), y: f1(y - size / 2) }));
@@ -277,12 +278,13 @@
     const me = session.me;
     const myP = s.players[me];
     const geo = mapGeometry(s);
-    const tw = 40, th = 45;
+    const tw = 54, th = 61;
     let out = `<svg class="board" viewBox="${vx} ${vy} ${vw} ${vh}" role="img" aria-label="Game map"><defs>`;
     for (const t in TERRAIN) out += `<pattern id="tex-${t}" patternUnits="userSpaceOnUse" width="64" height="64"><image href="${ART}tex-${t}.svg" width="64" height="64"/></pattern>`;
-    out += `<radialGradient id="vig" cx="50%" cy="50%" r="75%"><stop offset="55%" stop-color="#3b2a14" stop-opacity="0"/><stop offset="100%" stop-color="#3b2a14" stop-opacity=".38"/></radialGradient></defs>`;
+    out += `<radialGradient id="vig" gradientUnits="userSpaceOnUse" cx="${vx + vw / 2}" cy="${vy + vh / 2}" r="${Math.max(vw, vh) * 0.78}"><stop offset="55%" stop-color="#3b2a14" stop-opacity="0"/><stop offset="100%" stop-color="#3b2a14" stop-opacity=".38"/></radialGradient></defs>`;
     // sea
-    out += `<rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="#a9c8c9"/><rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="url(#tex-water)" opacity=".22"/>`;
+    const bx = vx - 2000, by = vy - 2000, bw = vw + 4000, bh = vh + 4000;
+    out += `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" fill="#a9c8c9"/><rect x="${bx}" y="${by}" width="${bw}" height="${bh}" fill="url(#tex-water)" opacity=".22"/>`;
     for (const e of geo.sea) {
       if (e.k === 'wave') out += `<use href="#t-water" x="${e.x - 12}" y="${e.y - 12}" width="24" height="24" style="color:#2f6f8f" opacity=".42"/>`;
       else out += `<g transform="translate(${e.x} ${e.y}) scale(${e.flip ? -1 : 1} 1)" opacity=".72" fill="#3a2a1a"><path d="M-16 5h32l-6 9h-20Z"/><rect x="-1" y="-17" width="2" height="22"/><path d="M2-15 14 2H2ZM-3-11-12 2h9Z" fill="#efe2c2" stroke="#3a2a1a" stroke-width="1.2"/><path d="M-22 18q5-4 10 0t10 0 10 0 10 0" fill="none" stroke="#2f6f8f" stroke-width="1.6" stroke-linecap="round"/></g>`;
@@ -317,23 +319,25 @@
         const o = s.players[r.owner];
         const rc = r.declined ? o.declined : o.active;
         const x0 = r.x - tw / 2, y0 = r.y - th * 0.6;
+        const k = tw / 64; // token art is drawn on a 64×72 grid
         tok = `<g class="tok"><image href="${tokenImg(r.owner, r.declined)}" x="${f1(x0)}" y="${f1(y0)}" width="${tw}" height="${th}"/>
-          <use href="#${rc ? 'r-' + rc.race + '-sm' : 'i-helm'}" x="${(x0 + tw * 0.281).toFixed(1)}" y="${(y0 + th * 0.244).toFixed(1)}" width="${(tw * 0.438).toFixed(1)}" height="${(th * 0.39).toFixed(1)}" style="color:#2b1d12"/>
+          ${rc ? `<use class="${r.declined ? 'ghost' : ''}" href="#${portraitId(rc.race, rc.power)}" x="${f1(x0 + 15.5 * k)}" y="${f1(y0 + 15.5 * k)}" width="${f1(33 * k)}" height="${f1(33 * k)}"/>` : ''}
+          ${rc && !r.declined ? `<use href="#pw-${rc.power}" x="${f1(x0 + 1.5 * k)}" y="${f1(y0 + 49.5 * k)}" width="${f1(21 * k)}" height="${f1(21 * k)}"/>` : ''}
           <text class="n" x="${(x0 + tw * 52 / 64).toFixed(1)}" y="${(y0 + th * 60 / 72 + 0.5).toFixed(1)}">${r.tokens}</text></g>`;
       } else if (r.tribe) {
-        tok = `<use class="tribe" href="#mk-tribe" x="${f1(r.x - 17)}" y="${f1(r.y - 20)}" width="34" height="34"/>`;
+        tok = `<use class="tribe" href="#mk-tribe" x="${f1(r.x - 21)}" y="${f1(r.y - 24)}" width="42" height="42"/>`;
       }
       const decor = geo.decor.filter((d) => d.r === r.id).map((d) => `<use href="#${d.icon}" x="${d.x}" y="${d.y}" width="${d.size}" height="${d.size}"/>`).join('');
       const g = `<g class="${cls}" data-r="${r.id}"><title>${esc(tip)}</title>
         <path class="land" d="${geo.paths[r.id]}" fill="url(#tex-${r.terrain})"/>
         <g class="decor">${decor}</g>
-        ${r.magic ? `<use class="mag" href="#mk-magic" x="${f1(r.x + 4)}" y="${f1(r.y - 47)}" width="22" height="22"/>` : ''}
+        ${r.magic ? `<use class="mag" href="#mk-magic" x="${f1(r.x + 14)}" y="${f1(r.y - 50)}" width="26" height="26"/>` : ''}
         ${tok}${badge}</g>`;
       return { g, hot };
     });
     // highlighted regions last so their outline is never hidden by a neighbour
     out += groups.filter((x) => !x.hot).map((x) => x.g).join('') + groups.filter((x) => x.hot).map((x) => x.g).join('');
-    out += `<rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="url(#vig)" pointer-events="none"/>`;
+    out += `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" fill="url(#vig)" pointer-events="none"/>`;
     return out + '</svg>';
   }
 
