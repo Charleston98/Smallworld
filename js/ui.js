@@ -251,7 +251,7 @@
     const isAi = !!(seat && seat.ai);
     const act = p.active;
     const onBoard = held.filter((r) => !r.declined && !r.ghoul).reduce((a, r) => a + r.tokens, 0);
-    return `<div class="pcard ${i === s.cur && s.phase === 'play' ? 'cur' : ''}${isAi ? ' ai' : ''}" style="--c:${p.color}">
+    return `<div class="pcard ${i === s.cur && s.phase === 'play' ? 'cur' : ''}${isAi ? ' ai' : ''}${act || p.declined || p.ghoul || p.spirit ? ' tappable' : ''}" data-pcard="${i}" style="--c:${p.color}">
       <img class="ptok" src="${tokenImg(i)}" alt="">
       <div class="bd">
         <div class="hd"><span>${esc(p.name)}</span>${you ? '<span class="tag you">you</span>' : ''}${isAi ? '<span class="tag aitag"><span aria-hidden="true">⚙</span> computer</span>' : ''}${seat && !seat.connected ? '<span class="tag off">offline</span>' : ''}<span class="coins">${coin} ${p.coins}</span></div>
@@ -682,6 +682,13 @@
     if (dragged) { dragged = false; return; }
     const hex = e.target.closest('[data-r]');
     if (hex) return onRegion(+hex.dataset.r, e);
+    const pc = e.target.closest('[data-pcard]');
+    if (pc && !e.target.closest('button')) {          // tap a player's card to see their race and power again
+      const st = session.state, q = st.players[+pc.dataset.pcard];
+      const show = (c, label) => c ? `<p class="cardlabel">${label}</p><div class="cardmodal">${comboHTML({ race: c.race, power: c.power, coins: 0 }, 0, st, false).replace(' data-pick="0"', '').replace(/ title="[^"]*"/, '').replace(/<span class="sr-card__cost">[^<]*<\/span>/, '').replace(/<span class="sr-card__coins".*?<\/span><\/span>|<span class="sr-card__coins".*?<\/span>/, '')}</div>` : '';
+      const html = show(q.active, `${esc(q.name)} — in play`) + show(q.ghoul, 'Ghouls (still active)') + show(q.spirit, 'Spirits') + show(q.declined, 'In decline');
+      if (html) return modal(html, [{ label: 'Close' }]);
+    }
     const pick = e.target.closest('[data-pick]');
     if (pick && !canHover) {          // touch: show the full card first, then confirm
       const st = session.state, idx = +pick.dataset.pick, ok = pick.classList.contains('pickable');

@@ -249,3 +249,8 @@ button.sr-card .cd-h svg { width: 11px; height: 11px; flex: none; }
 .dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; }
 @keyframes aidot { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .pcard.ai.cur, .aibadge .gear, .dots i { animation: none; } }
+
+/* tap a player's card to see their cards */
+.pcard.tappable { cursor: pointer; }
+.pcard.tappable:hover { filter: brightness(1.04); }
+.cardlabel { text-align: center; font: 700 .95rem Cinzel, serif; margin: .2rem 0 0; }
