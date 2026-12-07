@@ -224,7 +224,7 @@
       <svg class="sr-card__race" aria-hidden="true"><use href="#${portraitId(c.race, c.power)}"/></svg>
       <span class="sr-card__title ${(p.name + r.name).length > 21 ? 't-xl' : (p.name + r.name).length > 15 ? 't-long' : ''}"><span>${esc(p.name)} ${esc(r.name)}</span></span>
       <svg class="sr-card__power" aria-hidden="true"><use href="#pw-${c.power}"/></svg>
-      <span class="sr-card__desc">${esc(r.desc)}<br><i>${esc(p.desc)}</i></span>
+      <span class="sr-card__desc"><span class="cd cd-race"><b class="cd-h"><svg aria-hidden="true"><use href="#${portraitId(c.race, c.power)}"/></svg>Race</b>${esc(r.desc)}</span><span class="cd cd-power"><b class="cd-h"><svg aria-hidden="true"><use href="#pw-${c.power}"/></svg>Power</b>${esc(p.desc)}</span></span>
       <span class="sr-card__count" title="Tokens">${SW.comboTokens(c)}</span>
       <span class="sr-card__cost">${i ? `Pay ${i}` : 'Free'}</span>
       <span class="sr-card__coins" title="${c.coins} coin${c.coins === 1 ? '' : 's'} on this card">${Array(n).fill('<svg aria-hidden="true"><use href="#mk-coin"/></svg>').join('')}${c.coins > 4 ? `<span class="more">+${c.coins - 4}</span>` : ''}</span>
