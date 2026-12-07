@@ -722,7 +722,7 @@
       const s = session.state;
       const rivals = s.players.map((q, j) => ({ q, j })).filter(({ j }) => j !== session.me);
       const ok = (j) => !s.stats.attacked.includes(j);
-      return modal(`<h2>${ic('p-diplomat')} Make peace</h2><p>Choose a rival you did not attack this turn. They cannot attack you until your next turn.</p><div class="row" id="truceList">${rivals.map(({ q, j }) => `<button class="sr-btn sr-btn--secondary" data-truce="${j}" ${ok(j) ? '' : 'disabled'}>${esc(q.name)}${ok(j) ? '' : ' (attacked)'}</button>`).join('')}</div>`, [{ label: 'Cancel' }]);
+      modal(`<h2>${ic('p-diplomat')} Make peace</h2><p>Choose a rival you did not attack this turn. They cannot attack you until your next turn.</p><div class="row" id="truceList">${rivals.map(({ q, j }) => `<button class="sr-btn sr-btn--secondary" data-truce="${j}" ${ok(j) ? '' : 'disabled'}>${esc(q.name)}${ok(j) ? '' : ' (attacked)'}</button>`).join('')}</div>`, [{ label: 'Cancel' }]);
       const base = $modal.onclick;
       $modal.onclick = (e) => {
         const b = e.target.closest('[data-truce]');
