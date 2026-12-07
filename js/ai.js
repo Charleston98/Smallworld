@@ -149,7 +149,7 @@
     }
 
     if (s.step === 'conquer') {
-      if (SW.hasRace(s, pi, 'sorcerers') && !s.stats.bewitched && p.hand >= 1 && (level !== 'easy' || rnd() < 0.6)) {
+      if (SW.hasRace(s, pi, 'sorcerers') && !s.stats.bewitched && (level !== 'easy' || rnd() < 0.6)) {
         const t = s.regions.filter((r) => SW.bewitchInfo(s, pi, r.id).ok)
           .map((r) => ({ r, v: regionValue(s, pi, r, null, level) })).sort((x, y) => y.v - x.v)[0];
         if (t) return { type: 'bewitch', region: t.r.id };

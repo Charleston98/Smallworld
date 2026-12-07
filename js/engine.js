@@ -26,7 +26,7 @@
     { id: 'skeletons', name: 'Skeletons', icon: '💀', tokens: 6, desc: '+1 token to redeploy per 2 occupied regions conquered.' },
     { id: 'ratmen',    name: 'Ratmen',    icon: '🐀', tokens: 8, desc: 'Just very, very many tokens.' },
     { id: 'tritons',   name: 'Tritons',   icon: '🧜', tokens: 6, desc: 'Coastal regions and regions next to water cost 1 less.' },
-    { id: 'sorcerers', name: 'Sorcerers', icon: '🔮', tokens: 5, desc: 'Once a turn, bewitch an adjacent region held by one enemy token.' },
+    { id: 'sorcerers', name: 'Sorcerers', icon: '🔮', tokens: 5, desc: 'Once a turn, bewitch an adjacent lone enemy token: a free Sorcerer token replaces it.' },
     { id: 'wizards',   name: 'Wizards',   icon: '🧙', tokens: 5, desc: '+1 coin per Magic region (crystal) you hold.' },
     { id: 'ghouls',    name: 'Ghouls',    icon: '🧟', tokens: 5, desc: 'In decline they stay active and keep conquering.' },
   ];
@@ -322,6 +322,8 @@
     if (r.declined || r.ghoul) return { ok: false, reason: 'Only active races can be bewitched.' };
     if (r.tokens !== 1) return { ok: false, reason: 'The region must be held by a single token.' };
     if (r.fort || r.camp) return { ok: false, reason: 'Fortifications resist the spell.' };
+    // the official ruling: a Sorcerer without Flying needs a presence on the board, so it can't bewitch as its first conquest
+    if (!hasPower(s, pi, 'flying') && activeRegions(s, pi).length === 0) return { ok: false, reason: 'Sorcerers need a region of their own before they can bewitch.' };
     const info = conquerInfo(s, pi, rid);
     return info.ok ? { ok: true } : info;
   }
@@ -595,13 +597,11 @@
         if (s.step !== 'conquer') return fail('Not conquering now.');
         if (!hasRace(s, pi, 'sorcerers')) return fail('Only Sorcerers can bewitch.');
         if (s.stats.bewitched) return fail('You have already cast your spell this turn.');
-        if (p.hand < 1) return fail('You need a token to put in its place.');
         const info = bewitchInfo(s, pi, a.region | 0);
         if (!info.ok) return fail(info.reason);
         const r = s.regions[a.region | 0];
         const prev = r.owner, o = s.players[prev];
-        o.hand += 1; p.hand -= 1;
-        if (p.extra > p.hand) p.extra = p.hand;
+        o.hand += 1; // the enemy token goes back to its owner; the Sorcerer token comes from the box, so it costs nothing
         r.owner = pi; r.tokens = 1; r.burrow = false; r.hero = false; r.camp = false; r.dragon = false;
         s.stats.bewitched = 1; s.stats.conquests++; s.stats.attacked.push(prev);
         s.lastRoll = null;

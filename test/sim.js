@@ -18,7 +18,7 @@ function checkInvariants(s) {
     if (p.active && !p.ghoul) { // (a Ghoul army brings its own tokens, so the simple bound doesn't apply)
       const onBoard = s.regions.filter((r) => r.owner === i && !r.declined && !r.ghoul).reduce((a, r) => a + r.tokens, 0);
       // can't exceed what the combo has (+ skeleton extras, bounded loosely)
-      assert(onBoard + p.hand <= SW.comboTokens(p.active) + 14, 'too many tokens');
+      assert(onBoard + p.hand <= SW.comboTokens(p.active) + 24, 'too many tokens'); // (bewitching adds a token each turn)
       assert(p.extra >= 0 && p.extra <= p.hand, 'extra tokens must be part of the hand');
     }
   });
@@ -228,18 +228,26 @@ console.log(`OK: ${games} random games finished. Avg winning score ${(coins / ga
     assert.strictEqual(SW.armyOf(s, 0).race, s.players[0].active.race);
     assert(SW.conquerInfo(s, 1, a.id).cost >= a.tokens, 'Ghoul tokens defend'); // (>= allows for the rival's own discounts)
   }
-  // Sorcerers bewitch a lone enemy token (once per turn)
+  // Sorcerers bewitch a lone enemy token (once per turn); the Sorcerer token is free (from the box), the enemy token goes home
   {
     const s = plain(); start(s, 'humans', 'alchemist', 0); const a = edge(s); act(s, 0, { type: 'conquer', region: a.id }); passTurn(s, 0);
-    start(s, 'sorcerers', 'alchemist', 1);
-    assert.strictEqual(a.tokens, 1 + 0 + (a.tokens - 1));
+    start(s, 'sorcerers', 'flying', 1);
     a.tokens = 1;
-    const info = SW.bewitchInfo(s, 1, a.id);
-    if (info.ok) {
-      const hand = s.players[1].hand; act(s, 1, { type: 'bewitch', region: a.id });
-      assert.strictEqual(a.owner, 1); assert.strictEqual(s.players[1].hand, hand - 1); assert.strictEqual(s.players[0].hand >= 1, true, 'enemy token returned');
-      assert(!SW.apply(s, 1, { type: 'bewitch', region: a.id }).ok, 'only once per turn');
-    }
+    const c = a.nbrs.map((n) => s.regions[n]).find((r) => r.owner === null && r.terrain !== 'water');
+    act(s, 1, { type: 'conquer', region: c.id });
+    s.players[1].hand = 0; // no token in hand at all: the bewitching must still work
+    const hand0 = s.players[0].hand;
+    assert(SW.bewitchInfo(s, 1, a.id).ok, 'a lone token next to the Sorcerers can be bewitched');
+    act(s, 1, { type: 'bewitch', region: a.id });
+    assert.strictEqual(a.owner, 1); assert.strictEqual(a.tokens, 1); assert.strictEqual(s.players[1].hand, 0, 'the new token is free');
+    assert.strictEqual(s.players[0].hand, hand0 + 1, 'enemy token returned');
+    assert(!SW.apply(s, 1, { type: 'bewitch', region: a.id }).ok, 'only once per turn');
+  }
+  // ... but without Flying a Sorcerer cannot bewitch as its very first conquest
+  {
+    const s = plain(); start(s, 'humans', 'alchemist', 0); const a = edge(s); act(s, 0, { type: 'conquer', region: a.id }); passTurn(s, 0);
+    start(s, 'sorcerers', 'alchemist', 1); a.tokens = 1;
+    assert(!SW.bewitchInfo(s, 1, a.id).ok, 'no bewitching as the first conquest');
   }
   // Dragon Master: 1 token, then immune
   {

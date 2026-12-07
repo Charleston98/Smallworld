@@ -387,7 +387,7 @@
       let hot = false;
       if (myTurn && s.step === 'conquer' && ui.mode === 'bewitch') {
         const bi = SW.bewitchInfo(s, me, r.id);
-        if (bi.ok) { cls += ' afford'; hot = true; badge = `<g class="cost"><circle cx="${r.x}" cy="${r.y + 31}" r="9.5"/><text x="${r.x}" y="${r.y + 31.5}">1</text></g>`; }
+        if (bi.ok) { cls += ' afford'; hot = true; badge = `<g class="cost"><circle cx="${r.x}" cy="${r.y + 31}" r="9.5"/><text x="${r.x}" y="${r.y + 31.5}">0</text></g>`; }
       } else if (myTurn && s.step === 'conquer') {
         const info = SW.conquerInfo(s, me, r.id);
         if (info.ok && ui.mode === 'dragon') {
@@ -458,7 +458,7 @@
         const berserk = SW.hasPower(s, me, 'berserk');
         const dragon = SW.hasPower(s, me, 'dragon') && !s.stats.dragon, witch = SW.hasRace(s, me, 'sorcerers') && !s.stats.bewitched;
         const hint = ui.mode === 'dragon' ? 'Dragon: click any reachable region – it costs just 1 token.'
-          : ui.mode === 'bewitch' ? 'Bewitch: click an adjacent enemy region held by a single token.'
+          : ui.mode === 'bewitch' ? 'Bewitch: click an adjacent enemy region held by a single token. The Sorcerer token is free.'
           : 'Click a highlighted region to conquer it. <span class="muted small">Green = affordable, dashed orange = needs the die. The number is the token cost.</span>';
         return `<div class="msg">${who}${s.army === 'ghoul' ? '<b>Ghouls:</b> ' : ''}${hint}${roll}</div>
           <span class="hand">${ic('i-helm')} ${p.hand} in hand${p.extra ? ` (${p.extra} for conquest only)` : ''}</span>
