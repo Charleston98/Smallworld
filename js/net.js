@@ -94,31 +94,36 @@
   }
 
   /* -------------------------------------------------------------- host */
-  function createHost(name, resume) {
+  // opts.screen: the host's device is the big screen (TV): it shows the board and is not a player
+  function createHost(name, resume, opts) {
     const saved = resume ? readLS(LS_HOST) : null;
+    const isScreen = saved ? !!saved.screen : !!(opts && opts.screen);
     const S = {
-      isHost: true, isLocal: false, me: 0, status: 'Connecting…',
+      isHost: true, isLocal: false, isScreen, status: 'Connecting…',
+      // on the big screen "me" follows whoever's turn it is, so the board shows their view (the screen itself can't act)
+      get me() { return isScreen ? (S.state ? S.state.cur : 0) : 0; },
       code: saved ? saved.code : mkCode(),
       state: saved ? saved.state : null,
       seats: saved
-        ? saved.seats.map((x, i) => ({ name: x.name, secret: x.secret, ai: !!x.ai, level: x.level, connected: i === 0 || !!x.ai }))
-        : [{ name, secret: mkSecret(), connected: true }],
+        ? saved.seats.map((x, i) => ({ name: x.name, secret: x.secret, ai: !!x.ai, level: x.level, screen: !!x.screen, connected: (i === 0 && !isScreen) || !!x.ai }))
+        : [isScreen ? { name: 'Big screen', secret: mkSecret(), screen: true, connected: true } : { name, secret: mkSecret(), connected: true }],
       onUpdate: noop, onError: noop, onStatus: noop,
     };
     const conns = new Map(); // seat index -> DataConnection
     let peer = null, tries = 0, closed = false;
 
     const setStatus = (m) => { S.status = m; S.onStatus(m); };
-    const pub = () => S.seats.map((x) => ({ name: x.name, connected: x.connected, ai: !!x.ai, level: x.level }));
+    const MAX = isScreen ? 6 : 5; // (the screen takes a seat in the lobby but is not a player)
+    const pub = () => S.seats.map((x) => ({ name: x.name, connected: x.connected, ai: !!x.ai, level: x.level, screen: !!x.screen }));
     const persist = () => {
       try {
         localStorage.setItem(LS_HOST, JSON.stringify({
-          code: S.code, state: S.state, seats: S.seats.map((x) => ({ name: x.name, secret: x.secret, ai: !!x.ai, level: x.level })),
+          code: S.code, screen: isScreen, state: S.state, seats: S.seats.map((x) => ({ name: x.name, secret: x.secret, ai: !!x.ai, level: x.level, screen: !!x.screen })),
         }));
       } catch (e) { /* storage full / disabled */ }
     };
     function broadcast() {
-      const msg = S.state ? { t: 'state', s: S.state, seats: pub() } : { t: 'lobby', seats: pub() };
+      const msg = S.state ? { t: 'state', s: S.state, seats: pub(), scr: isScreen } : { t: 'lobby', seats: pub(), scr: isScreen };
       conns.forEach((c) => { if (c.open) c.send(msg); });
       persist();
       S.onUpdate();
@@ -161,11 +166,11 @@
       let idx = secret ? S.seats.findIndex((x) => x.secret === secret) : -1;
       if (idx < 0) {
         if (S.state) { // game running: only a returning player may take their old seat
-          idx = S.seats.findIndex((x, i) => i > 0 && !x.connected && x.name.toLowerCase() === name.toLowerCase());
+          idx = S.seats.findIndex((x, i) => (isScreen || i > 0) && !x.screen && !x.connected && x.name.toLowerCase() === name.toLowerCase());
           if (idx < 0) return reject(conn, 'This game has already started. To rejoin, use exactly the name you played with.');
           S.seats[idx].secret = secret;
         } else {
-          if (S.seats.length >= 5) return reject(conn, 'This room is full (5 players max).');
+          if (S.seats.length >= MAX) return reject(conn, 'This room is full (5 players max).');
           let n = name, k = 2;
           while (S.seats.some((x) => x.name.toLowerCase() === n.toLowerCase())) n = name + ' ' + k++;
           idx = S.seats.push({ name: n, secret, connected: true }) - 1;
@@ -204,13 +209,14 @@
 
     S.act = (a) => {
       if (!S.state) return { ok: false, error: 'Game has not started.' };
+      if (isScreen) { S.onError('This is the big screen: play from your phone.'); return { ok: false, error: 'screen' }; }
       const r = SW.apply(S.state, 0, a);
       if (!r.ok) S.onError(r.error); else broadcast();
       return r;
     };
     S.start = () => {
       if (S.state) return;
-      const keep = S.seats.map((x, i) => i).filter((i) => S.seats[i].connected);
+      const keep = S.seats.map((x, i) => i).filter((i) => S.seats[i].connected && !S.seats[i].screen);
       if (keep.length < 2) { S.onError('Need at least 2 connected players.'); return; }
       const seats = keep.map((i) => S.seats[i]);
       const newConns = new Map();
@@ -224,7 +230,7 @@
     };
     S.addAI = (level) => {
       if (S.state) return;
-      if (S.seats.length >= 5) return S.onError('The room is full (5 players max).');
+      if (S.seats.length >= MAX) return S.onError('The room is full (5 players max).');
       S.seats.push({ name: uniqueAiName(S.seats), ai: true, level: level || 'normal', connected: true });
       broadcast();
     };
@@ -286,8 +292,8 @@
     function onData(m) {
       if (!m || typeof m !== 'object') return;
       if (m.t === 'welcome') S.me = m.you;
-      else if (m.t === 'lobby') { S.seats = m.seats; S.onUpdate(); }
-      else if (m.t === 'state') { S.state = m.s; S.seats = m.seats; S.onUpdate(); }
+      else if (m.t === 'lobby') { S.seats = m.seats; S.screen = !!m.scr; S.onUpdate(); }
+      else if (m.t === 'state') { S.state = m.s; S.seats = m.seats; S.screen = !!m.scr; S.onUpdate(); }
       else if (m.t === 'err') S.onError(m.msg);
       else if (m.t === 'reject') { closed = true; S.rejected = true; S.onError(m.msg); S.onUpdate(); }
     }

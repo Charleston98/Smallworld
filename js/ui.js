@@ -44,6 +44,13 @@
   }
   function closeModal() { $modal.classList.add('hidden'); $modal.innerHTML = ''; }
 
+  /** an inline SVG QR code for `text` (qrcode-generator, vendored) */
+  function qrSvg(text) {
+    try {
+      const q = qrcode(0, 'M'); q.addData(text); q.make();
+      return q.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
+    } catch (e) { return ''; }
+  }
   const joinLink = (code) => `${location.origin}${location.pathname}?room=${code}`;
   const savedName = () => localStorage.getItem('sr-name') || '';
   const rememberName = (n) => localStorage.setItem('sr-name', n);
@@ -53,6 +60,7 @@
   function home() {
     if (session) { session.close(false); session = null; }
     shownScreen = ''; window.scrollTo(0, 0);
+    document.body.classList.remove('tvmode', 'controller');
     closeModal();
     const room = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
     const sh = Net.savedHost();
@@ -84,6 +92,8 @@
           <h2>${ic('i-flag')} Host an online game</h2>
           <p class="small">You get a room code to share. Keep your tab open while playing.</p>
           <button class="sr-btn big" id="host">Create room</button>
+          <p class="small" style="margin-top:.8rem"><b>Playing in a room together?</b> Put the board on a TV or laptop and let everyone join from their phones.</p>
+          <button class="sr-btn sr-btn--secondary" id="hostTV">${ic('i-flag')} Host on a big screen</button>
         </div>
         <div class="sr-panel">
           <h2>${ic('i-swords')} Join with a code</h2>
@@ -109,6 +119,7 @@
       return n;
     };
     $('#host').onclick = () => { const n = getName(); if (n) start(Net.createHost(n)); };
+    $('#hostTV').onclick = () => start(Net.createHost('Big screen', false, { screen: true }));
     $('#join').onclick = () => {
       const n = getName(); if (!n) return;
       const c = $('#code').value.trim().toUpperCase();
@@ -128,7 +139,7 @@
     };
     $('#rules').onclick = showRules;
     if (sh && $('#resumeHost')) {
-      $('#resumeHost').onclick = () => start(Net.createHost(sh.seats[0].name, true));
+      $('#resumeHost').onclick = () => start(Net.createHost(sh.screen ? 'Big screen' : sh.seats[0].name, true));
       $('#dropHost').onclick = () => { Net.forgetHost(); home(); };
     }
     if (sc && $('#rejoin')) {
@@ -158,22 +169,37 @@
       return;
     }
     const link = s.isHost ? joinLink(s.code) : '';
+    const tv = !!s.isScreen;
+    const list = s.seats.map((x, i) => ({ x, i })).filter(({ x }) => !x.screen); // (the big screen itself is not a player)
+    const colour = (i) => i - s.seats.slice(0, i).filter((x) => x.screen).length; // token colour = position among the players
+    const qr = tv ? qrSvg(link) : '';
     $app.innerHTML = `
-    <div class="screen">
-      <div class="hero"><img src="${ART}logo-horizontal-dark.svg" alt="Small Realms" style="width:min(380px,85vw)"></div>
-      <div class="sr-panel" style="text-align:center">
+    <div class="screen${tv ? ' tvlobby' : ''}">
+      <div class="hero"><img src="${ART}logo-horizontal-dark.svg" alt="Small Realms" style="width:min(${tv ? 520 : 380}px,85vw)"></div>
+      ${tv ? `<div class="sr-panel tvjoin">
+          <div class="tvjoin-text">
+            <p class="tvstep">1. On your phone, scan the code or open</p>
+            <p class="tvurl">${esc(location.host + location.pathname.replace(/index\.html$/, ''))}</p>
+            <p class="tvstep">2. Enter the room code</p>
+            <div class="code">${esc(s.code)}</div>
+            <p class="small muted" id="status">${esc(s.status)}</p>
+          </div>
+          <div class="tvqr" aria-label="QR code to join">${qr}</div>
+        </div>`
+      : `<div class="sr-panel" style="text-align:center">
         <p>${s.isHost ? 'Share this code with your friends:' : 'Joining room'}</p>
         <div class="code">${esc(s.code)}</div>
         ${s.isHost ? `<p class="small">or send them the link:<br><span style="user-select:all;word-break:break-all">${esc(link)}</span></p><button class="sr-btn sr-btn--secondary" id="copy">Copy link</button>` : ''}
+        ${!s.isHost && s.screen ? '<p class="small">This game is shown on a big screen: use this phone to play your turns.</p>' : ''}
         <p class="small muted" id="status">${esc(s.status)}</p>
-      </div>
+      </div>`}
       <div class="sr-panel">
-        <h2>Players (${s.seats.length}/5)</h2>
-        ${s.seats.length ? s.seats.map((x, i) => `<div class="seat"><img src="${tokenImg(i)}" alt=""><b>${esc(x.name)}</b>${i === 0 ? '<span class="tag">host</span>' : ''}${i === s.me ? '<span class="tag you">you</span>' : ''}${x.ai ? `<span class="tag">computer · ${esc(x.level || 'normal')}</span>${s.isHost ? `<button class="sr-btn link" data-rm="${i}">Remove</button>` : ''}` : ''}${x.connected ? '' : '<span class="tag off">disconnected</span>'}</div>`).join('') : '<p>Connecting…</p>'}
+        <h2>Players (${list.length}/5)</h2>
+        ${list.length ? list.map(({ x, i }) => `<div class="seat"><img src="${tokenImg(colour(i))}" alt=""><b>${esc(x.name)}</b>${!tv && !s.screen && i === 0 ? '<span class="tag">host</span>' : ''}${i === s.me ? '<span class="tag you">you</span>' : ''}${x.ai ? `<span class="tag">computer · ${esc(x.level || 'normal')}</span>${s.isHost ? `<button class="sr-btn link" data-rm="${i}">Remove</button>` : ''}` : ''}${x.connected ? '' : '<span class="tag off">disconnected</span>'}</div>`).join('') : '<p class="muted">' + (tv ? 'Waiting for players to join…' : 'Connecting…') + '</p>'}
       </div>
-      ${s.isHost && s.seats.length < 5 ? `<div class="row aibar"><select id="aiLevel"><option value="easy">Squire (easy)</option><option value="normal" selected>Knight (normal)</option><option value="hard">Warlord (hard)</option></select><button class="sr-btn sr-btn--secondary" id="addAI">+ Add computer player</button></div>` : ''}
+      ${s.isHost && list.length < 5 ? `<div class="row aibar"><select id="aiLevel"><option value="easy">Squire (easy)</option><option value="normal" selected>Knight (normal)</option><option value="hard">Warlord (hard)</option></select><button class="sr-btn sr-btn--secondary" id="addAI">+ Add computer player</button></div>` : ''}
       <div class="row">
-        ${s.isHost ? `<button class="sr-btn big" id="go" ${s.seats.filter((x) => x.connected).length < 2 ? 'disabled' : ''}>${ic('i-swords')} Start game</button>` : '<span class="muted">Waiting for the host to start…</span>'}
+        ${s.isHost ? `<button class="sr-btn big" id="go" ${list.filter(({ x }) => x.connected).length < 2 ? 'disabled' : ''}>${ic('i-swords')} Start game</button>` : '<span class="muted">Waiting for the host to start…</span>'}
         <button class="sr-btn sr-btn--secondary" id="leave">Leave</button>
       </div>
     </div>`;
@@ -181,7 +207,7 @@
       $('#go').onclick = () => s.start();
       if ($('#addAI')) $('#addAI').onclick = () => s.addAI($('#aiLevel').value);
       document.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => s.removeSeat(+b.dataset.rm); });
-      $('#copy').onclick = () => { (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast('Link copied!', true), () => toast('Select the link and copy it manually.')); };
+      if ($('#copy')) $('#copy').onclick = () => { (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast('Link copied!', true), () => toast('Select the link and copy it manually.')); };
     }
     $('#leave').onclick = () => { s.close(true); Net.forgetClient(); session = null; leaveToHome(); };
   }
@@ -221,7 +247,7 @@
     const p = s.players[i];
     const held = SW.heldRegions(s, i);
     const seat = session.seats[i];
-    const you = !session.isLocal && i === session.me;
+    const you = !session.isLocal && !session.isScreen && i === session.me;
     const isAi = !!(seat && seat.ai);
     const act = p.active;
     const onBoard = held.filter((r) => !r.declined && !r.ghoul).reduce((a, r) => a + r.tokens, 0);
@@ -411,7 +437,7 @@
     if (!myTurn) return `<div class="msg">Waiting for <b>${esc(cur.name)}</b> — ${stepWord[s.step] || ''}…</div>`;
     const me = session.me;
     const p = s.players[me];
-    const who = session.isLocal ? `<b>${esc(p.name)}</b> — ` : '<b>Your turn.</b> ';
+    const who = session.isLocal || session.isScreen ? `<b>${esc(p.name)}</b> — ` : '<b>Your turn.</b> ';
     const roll = s.lastRoll ? ` <span class="pill">${ic('i-die')} rolled ${s.lastRoll.roll}${s.lastRoll.ok ? '' : ' — failed'}</span>` : '';
     switch (s.step) {
       case 'pick':
@@ -466,6 +492,8 @@
 
   function game() {
     const s = session.state;
+    document.body.classList.toggle('tvmode', !!session.isScreen);
+    document.body.classList.toggle('controller', !!session.screen && !session.isScreen); // a phone in a big-screen room
     const myTurn = s.phase === 'play' && s.cur === session.me;
     const picking = myTurn && s.step === 'pick';
     const offline = !session.isLocal && !session.isHost && session.connected === false;
@@ -593,7 +621,7 @@
   /* ============================================================ interaction */
   function onRegion(id, ev) {
     const s = session.state;
-    if (!s || s.phase !== 'play' || s.cur !== session.me) return;
+    if (!s || s.phase !== 'play' || s.cur !== session.me || session.isScreen) return;
     const me = session.me, p = s.players[me];
     sanitizeMode(s);
     if (s.step === 'conquer' && ui.mode === 'bewitch') {

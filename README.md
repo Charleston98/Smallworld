@@ -101,3 +101,7 @@ All 14 races (including Amazons, Dwarves with Mines, Ghouls, Sorcerers) and all 
 Background tracks by Deskant (Epidemic Sound): Cave Memories, Forest Myths, Genie's Bane, Marching to Liberty, Shapes on the Wind. They are re-encoded to 112 kbps in `assets/music/` and played by `js/music.js`. The music starts on the first tap or click, and the Music button in the header mutes it (shift-click skips a track).
 
 Sound effects are synthesised in the browser with the Web Audio API (`js/sfx.js`) with a medieval palette (lute plucks, war drums, a horn call, coin and anvil clinks, wooden dice), for every player's moves. The Effects button in the header toggles them.
+
+## Big-screen mode (Jackbox style)
+
+On the home page choose **Host on a big screen** on a TV or laptop. It shows a room code and a QR code, everyone joins from their own phone, and the board, scores and log stay on the big screen while players take their turns on their phones. The screen is not a player; the computer players can still be added from its lobby. It uses the same host-authoritative PeerJS rooms as normal online games, so keep the big-screen tab open. The QR code comes from `js/vendor/qrcode.js` (qrcode-generator, MIT).
