@@ -224,7 +224,7 @@ svg.board.zoomed { cursor: move; }
 .controller .musicbtn { display: none; }
 
 /* card text: race block and power block, clearly labelled */
-button.sr-card .sr-card__desc { top: 77px; bottom: 50px; display: flex; flex-direction: column; gap: 2px; font-size: 8.8px; line-height: 1.1; }
+button.sr-card .sr-card__desc { top: 75px; bottom: 58px; display: flex; flex-direction: column; gap: 2px; font-size: 8.8px; line-height: 1.1; }
 button.sr-card .cd { display: block; padding: 1px 4px 2px; border-radius: 3px; flex: none; }
 button.sr-card .cd-race { background: #2f5d3a1f; border-left: 3px solid #2f5d3a; }
 button.sr-card .cd-power { background: #8b1a2a1f; border-left: 3px solid var(--crimson); font-style: italic; }

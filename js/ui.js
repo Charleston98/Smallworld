@@ -231,6 +231,23 @@
     </button>`;
   }
 
+  // Shrink a card's rules text until it fits its box (long race + power descriptions), never below a legible minimum.
+  function fitCards(root) {
+    (root || document).querySelectorAll('.sr-card__desc').forEach((d) => {
+      d.style.fontSize = '';
+      if (!d.clientHeight) return;                       // hidden right now; fitted when shown
+      let fs = parseFloat(getComputedStyle(d).fontSize);
+      const min = 5.6;
+      const over = () => { const last = d.lastElementChild; return d.scrollHeight > d.clientHeight || (last && last.getBoundingClientRect().bottom > d.getBoundingClientRect().bottom - 0.01); };
+      while (over() && fs > min) { fs -= 0.2; d.style.fontSize = fs.toFixed(1) + 'px'; }
+    });
+  }
+  let fitQueued = false;
+  const queueFit = () => { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitCards(); }); };
+  new MutationObserver(queueFit).observe(document.body, { childList: true, subtree: true });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(queueFit);
+  window.SRCards = { html: comboHTML, fit: fitCards };
+
   // compact chip: the real card is shown big in the hover preview (and as full cards on touch screens while picking)
   function chipHTML(c, i, s, pickable) {
     const r = race(c.race), p = power(c.power);

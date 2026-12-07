@@ -26,7 +26,7 @@
     { id: 'skeletons', name: 'Skeletons', icon: '💀', tokens: 6, desc: '+1 token to redeploy per 2 occupied regions conquered.' },
     { id: 'ratmen',    name: 'Ratmen',    icon: '🐀', tokens: 8, desc: 'Just very, very many tokens.' },
     { id: 'tritons',   name: 'Tritons',   icon: '🧜', tokens: 6, desc: 'Coastal regions and regions next to water cost 1 less.' },
-    { id: 'sorcerers', name: 'Sorcerers', icon: '🔮', tokens: 5, desc: 'Once a turn, bewitch an adjacent lone enemy token: a free Sorcerer token replaces it.' },
+    { id: 'sorcerers', name: 'Sorcerers', icon: '🔮', tokens: 5, desc: 'Once a turn, bewitch a lone adjacent enemy token (the new token is free).' },
     { id: 'wizards',   name: 'Wizards',   icon: '🧙', tokens: 5, desc: '+1 coin per Magic region (crystal) you hold.' },
     { id: 'ghouls',    name: 'Ghouls',    icon: '🧟', tokens: 5, desc: 'In decline they stay active and keep conquering.' },
   ];
