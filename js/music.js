@@ -12,11 +12,24 @@
   const RATE = 0.9; // 10% slower than the recordings; the pitch is kept (preservesPitch is the browser default)
   audio.preload = 'none'; audio.volume = VOL; audio.defaultPlaybackRate = RATE; audio.playbackRate = RATE; audio.preservesPitch = true;
 
-  function shuffle() {
+  // The shuffled "deck" is remembered between visits (localStorage), so a new visit carries on through the
+  // tracks you haven't heard yet instead of starting over; the first track after a reshuffle is never the last one played.
+  const DECK = 'sr-music-deck';
+  function shuffle(avoid) {
     order = TRACKS.map((_, i) => i);
     for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    if (avoid !== undefined && order.length > 1 && order[0] === avoid) { const k = 1 + Math.floor(Math.random() * (order.length - 1)); [order[0], order[k]] = [order[k], order[0]]; }
     pos = -1;
   }
+  function loadDeck() {
+    try {
+      const d = JSON.parse(localStorage.getItem(DECK) || 'null');
+      if (d && Array.isArray(d.order) && d.order.length === TRACKS.length && d.order.every((x) => TRACKS[x]) && d.pos < d.order.length - 1) { order = d.order; pos = d.pos; return true; }
+      if (d && Array.isArray(d.order) && d.order.length) { shuffle(d.order[d.order.length - 1]); return true; }
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+  const saveDeck = () => { try { localStorage.setItem(DECK, JSON.stringify({ order, pos })); } catch (e) { /* ignore */ } };
   const current = () => (pos >= 0 ? TRACKS[order[pos]] : null);
 
   function paint() {
@@ -30,8 +43,9 @@
   }
 
   function next() {
-    if (!order.length || pos >= order.length - 1) shuffle();
-    pos++;
+    if (!order.length) { if (!loadDeck()) shuffle(); }
+    if (pos >= order.length - 1) shuffle(order[order.length - 1]);
+    pos++; saveDeck();
     audio.src = `assets/music/${TRACKS[order[pos]][1]}.mp3`;
     audio.defaultPlaybackRate = RATE; audio.playbackRate = RATE;
     const p = audio.play(); if (p && p.catch) p.catch(() => { started = false; }); // blocked: wait for another gesture
