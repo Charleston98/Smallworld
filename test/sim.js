@@ -3,7 +3,21 @@
 const SW = require('../js/engine.js');
 const assert = require('assert');
 
+let squeezed = false;
 function checkInvariants(s) {
+  { // each race and power shows once in the pile, and isn't one a player holds (unless players are holding nearly everything)
+    const held = [];
+    s.players.forEach((p) => [p.active, p.declined, p.ghoul, p.spirit].forEach((x) => { if (x) held.push(x); }));
+    const hr = new Set(held.map((x) => x.race)), hp = new Set(held.map((x) => x.power));
+    const rids = s.combos.map((c) => c.race), pids = s.combos.map((c) => c.power);
+    assert.strictEqual(new Set(rids).size, rids.length, 'same race twice in the pile');
+    assert.strictEqual(new Set(pids).size, pids.length, 'same power twice in the pile');
+    if (hr.size + s.combos.length + 1 > SW.RACES.length) squeezed = true;
+    if (!squeezed) {
+      assert(!rids.some((r) => hr.has(r)), 'a race in the pile is already in play');
+      assert(!pids.some((r) => hp.has(r)), 'a power in the pile is already in play');
+    }
+  }
   for (const r of s.regions) {
     if (r.owner === null) assert.strictEqual(r.tokens, 0, 'unowned region has tokens');
     else assert(r.tokens >= 1, 'owned region has no tokens');
@@ -27,6 +41,7 @@ function checkInvariants(s) {
 function playGame(n) {
   const names = Array.from({ length: n }, (_, i) => 'P' + i);
   const s = SW.newGame(names);
+  squeezed = false;
   let guard = 0;
   while (s.phase === 'play') {
     if (++guard > 5000) throw new Error('stuck');

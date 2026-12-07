@@ -228,8 +228,9 @@
     s.players.forEach((p) => { [p.active, p.declined, p.ghoul, p.spirit].forEach((x) => { if (x) note(x); }); });
     let rs = RACES.filter((r) => !usedR.has(r.id));
     let ps = POWERS.filter((p) => !usedP.has(p.id));
-    if (!rs.length) rs = RACES;
-    if (!ps.length) ps = POWERS;
+    // (if players are holding nearly everything, at least never show one twice in the pile)
+    if (!rs.length) { const inPile = new Set(s.combos.map((c) => c.race)); rs = RACES.filter((r) => !inPile.has(r.id)); }
+    if (!ps.length) { const inPile = new Set(s.combos.map((c) => c.power)); ps = POWERS.filter((p) => !inPile.has(p.id)); }
     return { race: rs[rnd(rs.length)].id, power: ps[rnd(ps.length)].id, coins: 0 };
   }
 
@@ -495,8 +496,8 @@
         for (let j = 0; j < i; j++) s.combos[j].coins++;
         p.coins += c.coins - i;
         s.combos.splice(i, 1);
-        s.combos.push(drawCombo(s));
         p.active = { race: c.race, power: c.power, fresh: true };
+        s.combos.push(drawCombo(s)); // (after taking it, so the race just picked can't come straight back)
         p.extra = c.race === 'amazons' ? 4 : 0; p.extraUsed = 0;
         p.hand = comboTokens(c) + p.extra;
         s.step = 'conquer';
