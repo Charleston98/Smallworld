@@ -232,3 +232,20 @@ button.sr-card .cd-h { display: flex; align-items: center; gap: 3px; font: 700 7
 button.sr-card .cd-race .cd-h { color: #2f5d3a; }
 button.sr-card .cd-power .cd-h { color: var(--crimson); }
 button.sr-card .cd-h svg { width: 11px; height: 11px; flex: none; }
+
+/* region ownership: tint + inner colour edge in the owner's colour */
+.hex path.own { fill: var(--c); fill-opacity: .26; stroke: var(--c); stroke-width: 5; stroke-opacity: .9; stroke-linejoin: round; pointer-events: none; paint-order: stroke; }
+.hex path.own.dec { fill-opacity: .12; stroke-opacity: .55; stroke-dasharray: 9 6; }
+/* computer players */
+.pcard.ai { border-style: dashed; }
+.pcard.ai .aitag { background: var(--c); color: #fff; border-color: transparent; text-shadow: 0 1px 1px #0006; }
+.pcard.ai.cur { animation: aipulse 1.6s ease-in-out infinite; }
+@keyframes aipulse { 0%, 100% { box-shadow: 0 2px 6px #0006, 0 0 0 0 var(--c); } 50% { box-shadow: 0 2px 6px #0006, 0 0 0 5px color-mix(in srgb, var(--c) 45%, transparent); } }
+.actionbar.ai { background: linear-gradient(#e9e2cf, #d6cdb2); }
+.aibadge { display: inline-flex; align-items: center; gap: .25em; background: var(--c, var(--ink)); color: #fff; text-shadow: 0 1px 1px #0007; padding: .05em .55em; border-radius: 99px; font: 700 .8em Cinzel, serif; letter-spacing: .04em; text-transform: uppercase; }
+.aibadge .gear { display: inline-block; animation: aispin 3s linear infinite; }
+@keyframes aispin { to { transform: rotate(360deg); } }
+.dots i { display: inline-block; width: .32em; height: .32em; margin-left: .22em; border-radius: 50%; background: currentColor; animation: aidot 1.2s infinite both; }
+.dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes aidot { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .pcard.ai.cur, .aibadge .gear, .dots i { animation: none; } }

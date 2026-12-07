@@ -112,8 +112,9 @@
 
   function genMap(n) {
     const N = SIZES[n];
-    const w = Math.ceil(Math.sqrt(N * 1.35)), h = Math.ceil(N / w);
-    const cols = w + 4, rows = h + 3, W = cols * CELL, H = rows * CELL;
+    const tw = Math.sqrt(N * 1.6), th = N / tw; // the land aims at a wide rounded rectangle, like the board it sits in
+    const w = Math.ceil(tw), h = Math.ceil(th);
+    const cols = w + 4, rows = h + 4, W = cols * CELL, H = rows * CELL;
     let pts = [];
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) pts.push([(i + 0.5 + (Math.random() - 0.5) * 0.7) * CELL, (j + 0.5 + (Math.random() - 0.5) * 0.7) * CELL]);
     let cells = voronoi(pts, W, H);
@@ -128,9 +129,9 @@
     }));
 
     // grow a lumpy, connected landmass outwards from the centre
-    const cx = W / 2, cy = H / 2, ax = w * CELL * 0.62, ay = h * CELL * 0.62;
+    const cx = W / 2, cy = H / 2, ax = tw * CELL * 0.5, ay = th * CELL * 0.5;
     const noise = pts.map(() => Math.random());
-    const score = (i) => ((pts[i][0] - cx) / ax) ** 2 + ((pts[i][1] - cy) / ay) ** 2 + noise[i] * 0.45;
+    const score = (i) => Math.abs((pts[i][0] - cx) / ax) ** 4 + Math.abs((pts[i][1] - cy) / ay) ** 4 + noise[i] * 0.2;
     let seed = 0;
     pts.forEach((p, i) => { if (Math.hypot(p[0] - cx, p[1] - cy) < Math.hypot(pts[seed][0] - cx, pts[seed][1] - cy)) seed = i; });
     const land = new Set([seed]);
@@ -216,7 +217,7 @@
     // view box: tight around the land plus a margin of sea
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     regions.forEach((r) => r.poly.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }));
-    const M = 36;
+    const M = 26;
     return { vb: [Math.floor(x0 - M), Math.floor(y0 - M), Math.ceil(x1 - x0 + 2 * M), Math.ceil(y1 - y0 + 2 * M)], regions };
   }
 

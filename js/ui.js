@@ -251,10 +251,10 @@
     const isAi = !!(seat && seat.ai);
     const act = p.active;
     const onBoard = held.filter((r) => !r.declined && !r.ghoul).reduce((a, r) => a + r.tokens, 0);
-    return `<div class="pcard ${i === s.cur && s.phase === 'play' ? 'cur' : ''}">
+    return `<div class="pcard ${i === s.cur && s.phase === 'play' ? 'cur' : ''}${isAi ? ' ai' : ''}" style="--c:${p.color}">
       <img class="ptok" src="${tokenImg(i)}" alt="">
       <div class="bd">
-        <div class="hd"><span>${esc(p.name)}</span>${you ? '<span class="tag you">you</span>' : ''}${isAi ? '<span class="tag">computer</span>' : ''}${seat && !seat.connected ? '<span class="tag off">offline</span>' : ''}<span class="coins">${coin} ${p.coins}</span></div>
+        <div class="hd"><span>${esc(p.name)}</span>${you ? '<span class="tag you">you</span>' : ''}${isAi ? '<span class="tag aitag"><span aria-hidden="true">⚙</span> computer</span>' : ''}${seat && !seat.connected ? '<span class="tag off">offline</span>' : ''}<span class="coins">${coin} ${p.coins}</span></div>
         <div class="rw">${act ? `${portrait(act.race, act.power)}${seal(act.power)}<span class="rt"><b>${esc(power(act.power).name)} ${esc(race(act.race).name)}</b><br>${onBoard} on map${p.hand ? `, ${p.hand} in hand` : ''}</span>` : '<i>no active race</i>'}</div>
         ${p.ghoul ? `<div class="rw dec">${portrait(p.ghoul.race, p.ghoul.power)} Ghouls stay active · ${held.filter((r) => r.ghoul).length} region(s)</div>` : ''}
         ${p.spirit ? `<div class="rw dec">${portrait(p.spirit.race, p.spirit.power, 'ghost')} ${esc(race(p.spirit.race).name)} (spirit) · ${held.filter((r) => r.spirit).length} region(s)</div>` : ''}
@@ -416,6 +416,7 @@
       const decor = geo.decor.filter((d) => d.r === r.id).map((d) => d.img ? `<image href="${d.img}" x="${d.x}" y="${d.y}" width="${d.size}" height="${d.size}"/>` : `<use href="#${d.icon}" x="${d.x}" y="${d.y}" width="${d.size}" height="${d.size}"/>`).join('');
       const g = `<g class="${cls}" data-r="${r.id}"><title>${esc(tip)}</title>
         <path class="land" d="${geo.paths[r.id]}" fill="url(#tex-${r.terrain})"/>
+        ${r.owner !== null ? `<path class="own${r.declined ? ' dec' : ''}" d="${geo.paths[r.id]}" style="--c:${s.players[r.owner].color}"/>` : ''}
         <g class="decor">${decor}</g>
         ${r.magic ? `<image class="mag" href="${ART}marker-magic-big.svg" x="${f1(r.x + 10)}" y="${f1(r.y - 56)}" width="34" height="34"/>` : ''}
         ${r.mine ? `<use class="flag" href="#mk-mine" x="${f1(r.x - 46)}" y="${f1(r.y - 52)}" width="32" height="32"/>` : ''}
@@ -431,8 +432,11 @@
     return out + '</svg>';
   }
 
+  const aiSeat = (i) => !!(session.seats && session.seats[i] && session.seats[i].ai);
+
   function actionBarHTML(s, myTurn) {
     const cur = s.players[s.cur];
+    if (s.phase === 'play' && aiSeat(s.cur)) return `<div class="msg"><span class="aibadge"><span class="gear" aria-hidden="true">⚙</span> Computer</span> <b>${esc(cur.name)}</b> is playing<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span> <span class="muted">${stepWord[s.step] || ''}</span></div>`;
     if (s.phase === 'over') return `<div class="msg"><b>Game over.</b></div>`;
     if (!myTurn) return `<div class="msg">Waiting for <b>${esc(cur.name)}</b> — ${stepWord[s.step] || ''}…</div>`;
     const me = session.me;
@@ -510,7 +514,7 @@
       <div class="main">
         <div class="combos chips">${s.combos.map((c, i) => chipHTML(c, i, s, picking)).join('')}</div>
         <div class="sr-frame"><div class="boardwrap">${boardHTML(s, myTurn)}</div><div class="zoomctl"><button class="sr-btn sr-btn--secondary" data-zoom="in" aria-label="Zoom in">+</button><button class="sr-btn sr-btn--secondary" data-zoom="out" aria-label="Zoom out">−</button><button class="sr-btn sr-btn--secondary" data-zoom="reset" aria-label="Fit map">⤢</button></div></div>
-        <div class="actionbar" style="--c:${s.players[s.cur].color}">${actionBarHTML(s, myTurn)}</div>
+        <div class="actionbar${s.phase === 'play' && aiSeat(s.cur) ? ' ai' : ''}" style="--c:${s.players[s.cur].color}">${actionBarHTML(s, myTurn)}</div>
       </div>
       <div class="side">
         ${s.players.map((_, i) => pcardHTML(s, i)).join('')}
