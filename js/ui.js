@@ -545,8 +545,8 @@
           <span class="pill" id="status" style="${offline ? 'color:#ff8a7a' : ''}">${esc(offline ? 'Reconnecting…' : session.status)}</span>
         </div>
         <div class="row"><button class="sr-btn sr-btn--secondary" id="rules">${ic('i-book')} Rules</button><button class="sr-btn sr-btn--secondary musicbtn" aria-label="Toggle music"><span aria-hidden="true">♪</span> <span class="ml">Music</span></button><button class="sr-btn sr-btn--secondary sfxbtn" aria-label="Toggle sound effects"><span aria-hidden="true">♫</span> <span class="ml">Effects</span></button><button class="sr-btn sr-btn--secondary" id="leave">Leave</button></div>
+        ${verWarn()}
       </div>
-      ${verWarn()}
       <div class="main">
         <div class="combos chips">${s.combos.map((c, i) => chipHTML(c, i, s, picking)).join('')}</div>
         <div class="sr-frame"><div class="boardwrap">${boardHTML(s, myTurn)}</div><div class="zoomctl"><button class="sr-btn sr-btn--secondary" data-zoom="in" aria-label="Zoom in">+</button><button class="sr-btn sr-btn--secondary" data-zoom="out" aria-label="Zoom out">−</button><button class="sr-btn sr-btn--secondary" data-zoom="reset" aria-label="Fit map">⤢</button></div></div>
