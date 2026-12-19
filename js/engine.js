@@ -284,7 +284,7 @@
       if (r.hero) return { ok: false, reason: 'A Hero guards this region.' };
       if (r.dragon) return { ok: false, reason: 'A Dragon guards this region.' };
     }
-    if (r.owner !== null && r.owner !== pi && s.players[r.owner].truce === pi) return { ok: false, reason: `${s.players[r.owner].name} has made peace with you.` };
+    if (r.owner !== null && r.owner !== pi && !r.declined && s.players[r.owner].truce === pi) return { ok: false, reason: `${s.players[r.owner].name} has made peace with you.` }; // peace covers the current race only, not a declined one
     if (r.terrain === 'water') {
       if (!hasPower(s, pi, 'seafaring')) return { ok: false, reason: 'Only Seafaring can conquer water.' };
       if (r.owner !== null) return { ok: false, reason: 'Occupied water cannot be attacked.' };
