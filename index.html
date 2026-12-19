@@ -12,25 +12,27 @@
   <link rel="icon" href="assets/art/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="assets/art/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="assets/art/favicon-180.png">
-  <link rel="stylesheet" href="assets/art/chrome.css?v=202612191549">
-  <link rel="stylesheet" href="style.css?v=202612191549">
+  <link rel="stylesheet" href="assets/art/chrome.css?v=202612191552">
+  <link rel="stylesheet" href="style.css?v=202612191552">
 </head>
 <body>
   <div id="app"></div>
   <div id="toasts" aria-live="polite"></div>
   <div id="modal" class="hidden"></div>
+  <div id="buildtag" style="position:fixed;left:6px;bottom:4px;z-index:99998;font:600 11px/1.2 sans-serif;color:#efe2c2;background:#0009;padding:2px 7px;border-radius:99px;pointer-events:none;opacity:.85"></div>
   <noscript>This game needs JavaScript.</noscript>
 
-  <script>window.SR_BUILD="202612191549";</script>
-  <script src="js/sprite.js?v=202612191549"></script>
-  <script src="js/vendor/peerjs.min.js?v=202612191549"></script>
+  <script>window.SR_BUILD="202612191552";</script>
+  <script>document.getElementById("buildtag").textContent="Build "+window.SR_BUILD;</script>
+  <script src="js/sprite.js?v=202612191552"></script>
+  <script src="js/vendor/peerjs.min.js?v=202612191552"></script>
   <script src="js/vendor/qrcode.js?v=1"></script>
-  <script src="js/config.js?v=202612191549"></script>
-  <script src="js/engine.js?v=202612191549"></script>
-  <script src="js/ai.js?v=202612191549"></script>
-  <script src="js/net.js?v=202612191549"></script>
-  <script src="js/music.js?v=202612191549"></script>
-  <script src="js/sfx.js?v=202612191549"></script>
-  <script src="js/ui.js?v=202612191549"></script>
+  <script src="js/config.js?v=202612191552"></script>
+  <script src="js/engine.js?v=202612191552"></script>
+  <script src="js/ai.js?v=202612191552"></script>
+  <script src="js/net.js?v=202612191552"></script>
+  <script src="js/music.js?v=202612191552"></script>
+  <script src="js/sfx.js?v=202612191552"></script>
+  <script src="js/ui.js?v=202612191552"></script>
 </body>
 </html>
