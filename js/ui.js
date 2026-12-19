@@ -477,6 +477,7 @@
       }
       case 'conquer': {
         const berserk = SW.hasPower(s, me, 'berserk');
+        if (!berserk || !SW.canRoll(s, me, 1)) ui.useDie = false; // the die toggle only lasts while it can actually be used
         const dragon = SW.hasPower(s, me, 'dragon') && !s.stats.dragon, witch = SW.hasRace(s, me, 'sorcerers') && !s.stats.bewitched;
         const hint = ui.mode === 'dragon' ? 'Dragon: click any reachable region – it costs just 1 token.'
           : ui.mode === 'bewitch' ? 'Bewitch: click an adjacent enemy region held by a single token. The Sorcerer token is free.'
@@ -516,6 +517,8 @@
     document.body.classList.toggle('tvmode', !!session.isScreen);
     document.body.classList.toggle('controller', !!session.screen && !session.isScreen); // a phone in a big-screen room
     const myTurn = s.phase === 'play' && s.cur === session.me;
+    const stepKey = `${s.round}/${s.cur}/${s.army}/${s.step}`; // the die choice lasts only within one conquest step
+    if (ui.stepKey !== stepKey) { ui.stepKey = stepKey; ui.useDie = false; }
     const picking = myTurn && s.step === 'pick';
     const offline = !session.isLocal && !session.isHost && session.connected === false;
     $app.innerHTML = `
@@ -665,8 +668,9 @@
       const info = SW.conquerInfo(s, me, id);
       if (!info.ok) return toast(info.reason);
       const canAfford = p.hand >= info.cost;
-      if (canAfford && !ui.useDie) return session.act({ type: 'conquer', region: id });
-      if (canAfford && ui.useDie) return session.act({ type: 'conquer', region: id, roll: true });
+      const dieOn = ui.useDie && SW.hasPower(s, me, 'berserk') && SW.canRoll(s, me, info.cost);
+      if (canAfford && !dieOn) return session.act({ type: 'conquer', region: id });
+      if (canAfford && dieOn) return session.act({ type: 'conquer', region: id, roll: true });
       if (!SW.canRoll(s, me, info.cost) || p.hand + 3 < info.cost) return toast(p.hand < 1 ? 'You have no tokens left.' : `Not enough tokens (need ${info.cost}, have ${p.hand}).`);
       modal(`<h2>${ic('i-die')} Not enough tokens</h2><p>This region costs <b>${info.cost}</b> and you have <b>${p.hand}</b>.<br>Roll the reinforcement die (0, 0, 0, 1, 2 or 3) to try anyway? ${SW.hasPower(s, me, 'berserk') ? 'If the roll falls short, your conquering ends.' : 'This will be your <b>last conquest</b> this turn, whether the roll succeeds or not.'}</p>`, [
         { label: 'Cancel' },
