@@ -498,7 +498,7 @@
           SW.hasPower(s, me, 'fortified') && !s.stats.fort ? modeBtn('fort', 'p-fortified', `Fortress (${cnt('fort')}/6)`) : '',
           SW.hasPower(s, me, 'heroic') ? modeBtn('hero', 'p-heroic', `Heroes ${cnt('hero')}/2`) : '',
           SW.hasPower(s, me, 'bivouacking') ? modeBtn('camp', 'p-bivouacking', `Encampments ${cnt('camp')}/5`) : '',
-          SW.hasPower(s, me, 'diplomat') && !s.stats.truce ? `<button data-act="truce" class="sr-btn sr-btn--secondary">${ic('p-diplomat')} Make peace…</button>` : '',
+          SW.hasPower(s, me, 'diplomat') && s.army === 'main' && !s.stats.truce ? `<button data-act="truce" class="sr-btn sr-btn--secondary">${ic('p-diplomat')} Make peace…</button>` : '',
         ].join('');
         const modeHint = ui.mode === 'fort' ? ' Click one of your regions to build a fortress.' : ui.mode === 'hero' ? ' Click your regions to place or remove Heroes.' : ui.mode === 'camp' ? ' Click your regions to place or remove encampments.' : '';
         return `<div class="msg">${who}${s.army === 'ghoul' ? '<b>Ghouls:</b> ' : ''}Redeploy: click your regions to add tokens (right-click or long-press removes one). All tokens must be placed.${modeHint}${roll}</div>
