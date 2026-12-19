@@ -451,6 +451,20 @@
 
   const aiSeat = (i) => !!(session.seats && session.seats[i] && session.seats[i].ai);
 
+  // online games: say so when the host and a player run different versions (rules are checked on both)
+  function verWarn() {
+    const mine = String(window.SR_BUILD || '');
+    let msg = '';
+    if (session.isLocal) return '';
+    if (session.isHost) {
+      const n = session.staleNames ? session.staleNames() : [];
+      if (n.length) msg = `${n.map(esc).join(', ')} ${n.length > 1 ? 'are' : 'is'} on a different version of the game than you (you: ${esc(mine)}). Ask ${n.length > 1 ? 'them' : 'them'} to refresh and rejoin so the rules match.`;
+    } else if (session.hostBuild !== undefined && session.hostBuild !== mine) {
+      msg = `The host is on ${session.hostBuild ? 'build ' + esc(session.hostBuild) : 'an older version'} and you are on ${esc(mine)}. Rules are checked on the host, so ask them to refresh, press Resume, and then rejoin.`;
+    }
+    return msg ? `<div class="verwarn" role="alert">${msg}</div>` : '';
+  }
+
   function actionBarHTML(s, myTurn) {
     const cur = s.players[s.cur];
     if (s.phase === 'play' && aiSeat(s.cur)) return `<div class="msg"><span class="aibadge"><span class="gear" aria-hidden="true">⚙</span> Computer</span> <b>${esc(cur.name)}</b> is playing<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span> <span class="muted">${stepWord[s.step] || ''}</span></div>`;
@@ -527,10 +541,12 @@
         <div class="row"><img class="logo" src="${ART}logo-horizontal-dark.svg" alt="Small Realms">
           <span class="pill">Round <b>${Math.min(s.round, s.maxRounds)}</b>/${s.maxRounds}</span>
           ${session.isLocal ? '' : `<span class="pill">Room <b>${esc(session.code)}</b></span>`}
+          <span class="pill buildpill" title="Version of the game this device is running">Build <b>${esc(String(window.SR_BUILD || '?'))}</b></span>
           <span class="pill" id="status" style="${offline ? 'color:#ff8a7a' : ''}">${esc(offline ? 'Reconnecting…' : session.status)}</span>
         </div>
         <div class="row"><button class="sr-btn sr-btn--secondary" id="rules">${ic('i-book')} Rules</button><button class="sr-btn sr-btn--secondary musicbtn" aria-label="Toggle music"><span aria-hidden="true">♪</span> <span class="ml">Music</span></button><button class="sr-btn sr-btn--secondary sfxbtn" aria-label="Toggle sound effects"><span aria-hidden="true">♫</span> <span class="ml">Effects</span></button><button class="sr-btn sr-btn--secondary" id="leave">Leave</button></div>
       </div>
+      ${verWarn()}
       <div class="main">
         <div class="combos chips">${s.combos.map((c, i) => chipHTML(c, i, s, picking)).join('')}</div>
         <div class="sr-frame"><div class="boardwrap">${boardHTML(s, myTurn)}</div><div class="zoomctl"><button class="sr-btn sr-btn--secondary" data-zoom="in" aria-label="Zoom in">+</button><button class="sr-btn sr-btn--secondary" data-zoom="out" aria-label="Zoom out">−</button><button class="sr-btn sr-btn--secondary" data-zoom="reset" aria-label="Fit map">⤢</button></div></div>

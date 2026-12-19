@@ -9,6 +9,7 @@
   const SW = root.SW;
   const CFG = root.SW_CONFIG || {};
   const PREFIX = 'smallrealms-';
+  const BUILD = String(window.SR_BUILD || '');
   const LS_HOST = 'sr-host';
   const LS_CLIENT = 'sr-client';
 
@@ -99,7 +100,9 @@
     const saved = resume ? readLS(LS_HOST) : null;
     const isScreen = saved ? !!saved.screen : !!(opts && opts.screen);
     const S = {
-      isHost: true, isLocal: false, isScreen, status: 'Connecting…',
+      isHost: true, isLocal: false, isScreen, status: 'Connecting…', build: BUILD,
+      // names of connected players whose browser runs a different version than the host's
+      staleNames() { return S.seats.filter((x) => x.build !== undefined && x.connected && !x.ai && x.build !== BUILD).map((x) => x.name); },
       // on the big screen "me" follows whoever's turn it is, so the board shows their view (the screen itself can't act)
       get me() { return isScreen ? (S.state ? S.state.cur : 0) : 0; },
       code: saved ? saved.code : mkCode(),
@@ -123,7 +126,7 @@
       } catch (e) { /* storage full / disabled */ }
     };
     function broadcast() {
-      const msg = S.state ? { t: 'state', s: S.state, seats: pub(), scr: isScreen } : { t: 'lobby', seats: pub(), scr: isScreen };
+      const msg = S.state ? { t: 'state', s: S.state, seats: pub(), scr: isScreen, b: BUILD } : { t: 'lobby', seats: pub(), scr: isScreen, b: BUILD };
       conns.forEach((c) => { if (c.open) c.send(msg); });
       persist();
       S.onUpdate();
@@ -181,6 +184,7 @@
       conns.set(idx, conn);
       conn.__seat = idx;
       S.seats[idx].connected = true;
+      S.seats[idx].build = String(m.b || ''); // which version of the game this player's browser runs ('' = an older one that doesn't say)
       conn.send({ t: 'welcome', you: idx, code: S.code });
       broadcast();
     }
@@ -278,7 +282,7 @@
       peer = new Peer(undefined, peerOpts());
       peer.on('open', () => {
         conn = peer.connect(PREFIX + code, { reliable: true });
-        conn.on('open', () => { S.connected = true; setStatus('Connected'); conn.send({ t: 'hello', name, secret }); });
+        conn.on('open', () => { S.connected = true; setStatus('Connected'); conn.send({ t: 'hello', name, secret, b: BUILD }); });
         conn.on('data', onData);
         conn.on('close', () => retry('Disconnected from host.'));
         conn.on('error', () => retry('Connection error.'));
@@ -292,8 +296,8 @@
     function onData(m) {
       if (!m || typeof m !== 'object') return;
       if (m.t === 'welcome') S.me = m.you;
-      else if (m.t === 'lobby') { S.seats = m.seats; S.screen = !!m.scr; S.onUpdate(); }
-      else if (m.t === 'state') { S.state = m.s; S.seats = m.seats; S.screen = !!m.scr; S.onUpdate(); }
+      else if (m.t === 'lobby') { S.hostBuild = String(m.b || ''); S.seats = m.seats; S.screen = !!m.scr; S.onUpdate(); }
+      else if (m.t === 'state') { S.hostBuild = String(m.b || ''); S.state = m.s; S.seats = m.seats; S.screen = !!m.scr; S.onUpdate(); }
       else if (m.t === 'err') S.onError(m.msg);
       else if (m.t === 'reject') { closed = true; S.rejected = true; S.onError(m.msg); S.onUpdate(); }
     }
